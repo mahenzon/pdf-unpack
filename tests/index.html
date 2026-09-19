@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Проверка извлечения PDF</title>
+<body>
+<h1>Проверка извлечения PDF</h1>
+<pre id="result">Проверяю…</pre>
+<script type="module">
+  import { run, checkSelection } from './check.mjs';
+  try {
+    const results = await run();
+    results.push(await checkSelection());
+    document.getElementById('result').textContent = results.join('\n') + '\nPASS';
+    document.title = 'PASS';
+  } catch (error) {
+    document.getElementById('result').textContent = error.stack;
+    document.title = 'FAIL';
+  }
+</script>
+</body>
+</html>
