@@ -1,6 +1,7 @@
+import './compat.js';
 import { getDocument, GlobalWorkerOptions, PasswordResponses } from './vendor/pdfjs/pdf.mjs';
 
-GlobalWorkerOptions.workerSrc = new URL('./vendor/pdfjs/pdf.worker.mjs', import.meta.url).href;
+GlobalWorkerOptions.workerSrc = new URL('./pdf-worker.js', import.meta.url).href;
 export { PasswordResponses };
 
 export function openPDF(data) {

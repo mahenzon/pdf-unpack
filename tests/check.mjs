@@ -44,6 +44,14 @@ export async function checkSelection() {
   try {
     await new Promise(resolve => { frame.onload = resolve; document.body.append(frame); });
     const doc = frame.contentDocument;
+    let shareError = null, sharedFile;
+    Object.defineProperties(frame.contentWindow.navigator, {
+      canShare: { configurable: true, value: () => true },
+      share: { configurable: true, value: async ({ files }) => {
+        sharedFile = files[0];
+        if (shareError) throw new DOMException('Test share failure', shareError);
+      } },
+    });
     assert(doc.documentElement.lang === preferredLanguage(null, navigator.language), 'Initial language must match browser');
     const select = doc.getElementById('language');
     const changeLanguage = language => { select.value = language; select.dispatchEvent(new Event('change')); };
@@ -72,6 +80,20 @@ export async function checkSelection() {
         assert(link.textContent === 'Download' && link.href === href, 'Switch preserves download URL');
         assert(link.getAttribute('aria-label') === 'Download same.txt', 'Translate accessible download label');
         assert(doc.querySelector('.metadata').textContent === '17 B · TXT', 'Translate file size');
+        const share = doc.querySelector('.share');
+        assert([...doc.querySelectorAll('.share')].every(button => button.textContent === 'Open in…'), 'All file types must use Open in…');
+        assert(share.getAttribute('aria-label') === 'Open same.txt in another app', 'Accessible open label');
+        const initialStatus = doc.getElementById('status').textContent;
+        for (const error of [null, 'AbortError', 'DataError', 'NotAllowedError']) {
+          shareError = error;
+          share.click();
+          await new Promise(resolve => setTimeout(resolve, 0));
+          assert(sharedFile.name === 'same.txt' && await sharedFile.text() === 'first attachment\n', 'Share must receive the original file');
+          assert(share.disabled === (error === 'NotAllowedError'), 'Browser denial must disable Share; cancellation/transient errors must allow retry');
+          assert(link.href === href && !doc.getElementById('results').hidden, 'Share failure must preserve Download and extracted files');
+          if (!error || error === 'AbortError') assert(doc.getElementById('status').textContent === initialStatus, 'Sharing or cancelling must not show an error');
+          else assert(doc.getElementById('status').textContent.includes('Download'), 'Share failure must explain the download fallback');
+        }
       }
     }
     doc.getElementById('clear').click();
@@ -80,7 +102,7 @@ export async function checkSelection() {
     assert(localStorage.getItem(languageKey) === 'ru', 'Remember explicit language');
     await new Promise(resolve => { frame.onload = resolve; frame.contentWindow.location.reload(); });
     assert(frame.contentDocument.documentElement.lang === 'ru' && frame.contentDocument.getElementById('language').value === 'ru', 'Restore language after reload');
-    return 'OK: language defaults, saved choice, live translation, selection, replacement, and clear';
+    return 'OK: language, selection, clear; Open in…, cancellation, rejection, and download fallback';
   } finally {
     if (saved === null) localStorage.removeItem(languageKey);
     else localStorage.setItem(languageKey, saved);
@@ -88,8 +110,12 @@ export async function checkSelection() {
   }
 }
 
-export async function run() {
+export async function run({ workerSrc } = {}) {
   const { openPDF, extractAttachments, safeName } = await import('../extract.js');
+  if (workerSrc) {
+    const { GlobalWorkerOptions } = await import('../vendor/pdfjs/pdf.mjs');
+    GlobalWorkerOptions.workerSrc = workerSrc;
+  }
   const log = [];
   const assert = (condition, text) => { if (!condition) throw new Error(text); };
   async function read(data) {

@@ -9,12 +9,16 @@ Extract embedded files from PDFs right in your browser. Private, offline-ready, 
 ## Use it
 
 1. Choose a PDF from your device or iCloud Drive. Extraction starts immediately.
-2. Use **Share** or **Download** next to an attachment.
+2. Use **Open in…** to choose an app from the system share menu, or **Download** to save an attachment.
 3. Use **Clear** to remove the current results from the app, or **Cancel** while processing.
 
 The interface supports English and Russian. It starts in your browser's language (English for languages other than Russian); the language selector remembers your choice on this device when browser storage is available.
 
 A password dialog appears for encrypted PDFs. PDFs without attachments and damaged documents produce separate messages. Sharing depends on the browser and file type; downloading is the fallback.
+
+The same **Open in…** action is used for all file extensions, without app-specific mappings. Chrome on Android blocks Web Share for some file extensions, including `.saga`, even when `canShare()` reports support. If sharing is refused, download the file and open or share it from Files or Downloads. PDF Unpack disables **Open in…** for that attachment after a browser permission denial; cancelling the share sheet still allows another attempt.
+
+Recommended: **iOS/iPadOS 18 or later**, matching the bundled PDF.js legacy build's [browser support](https://github.com/mozilla/pdf.js/wiki/Frequently-Asked-Questions#which-browsersenvironments-are-supported). The app supplies the missing `Promise.withResolvers` API on older browsers in both the page and PDF worker. This addresses the startup failure on iPadOS 16.6.1; full device validation on that version is still pending.
 
 ## Install on iPhone
 
@@ -45,6 +49,8 @@ python3 -m http.server 8080 --bind 127.0.0.1
 Open `http://localhost:8080/`. Python is only an optional development server; nothing needs installing on the iPhone. Do not open `index.html` through `file://`: modules and the service worker require localhost HTTP or HTTPS.
 
 Open `http://localhost:8080/tests/` and expect **PASS**. The dependency-free browser checks generate real PDFs and cover catalog and page attachments, duplicates, identical filenames, Cyrillic names, exact binary bytes, empty and damaged PDFs, filename sanitization, automatic extraction, clearing, and language switching/persistence.
+
+The checks also simulate successful, cancelled, and rejected sharing, preserving the original download. Open `http://localhost:8080/tests/?legacy` to check extraction with `Promise.withResolvers` removed from both the page and a real worker. This compatibility check does not emulate all of Safari 16.6.1.
 
 Before calling a release device-tested, check on a real iPhone:
 

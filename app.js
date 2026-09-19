@@ -61,12 +61,15 @@ function showFiles(files) {
     share.disabled = !(navigator.share && navigator.canShare?.({ files: [file] }));
     share.addEventListener('click', async () => {
       share.disabled = true;
+      let denied = false;
       try {
         await navigator.share({ files: [file] });
       } catch (error) {
+        // canShare() can succeed even when Android Chrome rejects the file type.
+        denied = error.name === 'NotAllowedError';
         if (error.name !== 'AbortError') message('shareFailed', true);
       } finally {
-        share.disabled = false;
+        share.disabled = denied;
       }
     });
     const download = document.createElement('a');

@@ -9,8 +9,10 @@
 <script type="module">
   import { run, checkSelection } from './check.mjs';
   try {
-    const results = await run();
-    results.push(await checkSelection());
+    const legacy = new URLSearchParams(location.search).has('legacy');
+    if (legacy) delete Promise.withResolvers;
+    const results = await run(legacy ? { workerSrc: new URL('./legacy-worker.mjs', location.href).href } : {});
+    if (!legacy) results.push(await checkSelection());
     document.getElementById('result').textContent = results.join('\n') + '\nPASS';
     document.title = 'PASS';
   } catch (error) {
