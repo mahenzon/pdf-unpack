@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "PDF attachments",
-  "short_name": "Attachments",
+  "name": "PDF Unpack",
+  "short_name": "PDF Unpack",
   "lang": "en",
   "start_url": "./",
   "scope": "./",

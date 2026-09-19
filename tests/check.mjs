@@ -48,7 +48,7 @@ export async function checkSelection() {
     const select = doc.getElementById('language');
     const changeLanguage = language => { select.value = language; select.dispatchEvent(new Event('change')); };
     changeLanguage('en');
-    assert(doc.title === 'PDF attachments', 'English page title');
+    assert(doc.title === 'PDF Unpack', 'English page title');
     const input = doc.getElementById('pdf');
     for (const empty of [false, true]) {
       const transfer = new DataTransfer();

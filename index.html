@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f4f5f7">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="Attachments" data-i18n='{"content":"appName"}'>
+  <meta name="apple-mobile-web-app-title" content="PDF Unpack" data-i18n='{"content":"appName"}'>
   <meta name="description" content="Extract attached files from PDFs on your device." data-i18n='{"content":"description"}'>
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
-  <title data-i18n='{"text": "title"}'>PDF attachments</title>
+  <title data-i18n='{"text": "title"}'>PDF Unpack</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/icon-192.png">
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
@@ -25,14 +25,14 @@
           <option value="ru" lang="ru">RU</option>
         </select>
       </div>
-      <h1 data-i18n='{"text": "appName"}'>Attachments</h1>
+      <h1 data-i18n='{"text": "appName"}'>PDF Unpack</h1>
       <p data-i18n='{"text": "intro"}'>Extract files from a PDF and share them.</p>
     </header>
 
     <section class="panel" aria-label="Document" data-i18n='{"aria-label":"document"}'>
       <label for="pdf" data-i18n='{"text": "choosePDF"}'>Choose a PDF</label>
       <input id="pdf" type="file" accept=".pdf,application/pdf" aria-describedby="file-info">
-      <p id="file-info" class="muted" data-i18n='{"text": "fileHint"}'>From Files on your device or iCloud Drive.</p>
+      <p id="file-info" class="muted" data-i18n='{"text": "fileHint"}'>Embedded attachments only, not page text or images. PDF up to 100 MB.</p>
       <div class="actions">
         <button id="clear" hidden data-i18n='{"text": "clear"}'>Clear</button>
       </div>

@@ -1,8 +1,8 @@
 const messages = {
   en: {
-    title: 'PDF attachments', appName: 'Attachments', description: 'Extract attached files from PDFs on your device.',
+    title: 'PDF Unpack', appName: 'PDF Unpack', description: 'Extract attached files from PDFs on your device.',
     eyebrow: 'PDF → FILES', intro: 'Extract files from a PDF and share them.', language: 'Language',
-    document: 'Document', choosePDF: 'Choose a PDF', fileHint: 'From Files on your device or iCloud Drive.',
+    document: 'Document', choosePDF: 'Choose a PDF', fileHint: 'Embedded attachments only, not page text or images. PDF up to 100 MB.',
     clear: 'Clear', cancel: 'Cancel', extracting: 'Extracting attachments', results: 'Found files',
     privacy: 'PDFs and attachments are processed on your device. Documents are never uploaded.',
     offlinePreparing: 'Preparing offline access…', offlineReady: 'Ready to work offline',
@@ -29,9 +29,9 @@ const messages = {
     fileInfo: '{name} · {size}', fileMeta: '{size} · {type}', blank: '',
   },
   ru: {
-    title: 'Вложения из PDF', appName: 'Вложения', description: 'Извлечение вложенных файлов из PDF прямо на устройстве.',
+    title: 'PDF Unpack', appName: 'PDF Unpack', description: 'Извлечение вложенных файлов из PDF прямо на устройстве.',
     eyebrow: 'PDF → ФАЙЛЫ', intro: 'Достаньте файлы из PDF и поделитесь ими.', language: 'Язык',
-    document: 'Документ', choosePDF: 'Выберите PDF', fileHint: 'Из «Файлов» на устройстве или iCloud Drive.',
+    document: 'Документ', choosePDF: 'Выберите PDF', fileHint: 'Только вложенные файлы, не текст и изображения страниц. PDF до 100 МБ.',
     clear: 'Очистить', cancel: 'Отмена', extracting: 'Извлечение вложений', results: 'Найденные файлы',
     privacy: 'PDF и вложения обрабатываются на устройстве. Документы никуда не загружаются.',
     offlinePreparing: 'Подготовка работы без интернета…', offlineReady: 'Готово к работе без интернета',
