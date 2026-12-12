@@ -5,131 +5,133 @@ initLanguage();
 
 const $ = id => document.getElementById(id);
 const input = $('pdf'), clear = $('clear'), status = $('status');
-const dialog = $('password-dialog');
+const dialog = $('password-dialog'), password = $('password');
+const progress = $('progress'), picker = $('picker');
 let activeTask = null, generation = 0;
-let urls = [];
 
 function message(key, error = false, params = {}) {
   localize(status, key, params);
   status.classList.toggle('error', error);
 }
+
 function clearResults() {
+  for (const link of $('files').querySelectorAll('a')) URL.revokeObjectURL(link.href);
   $('files').replaceChildren();
   $('results').hidden = true;
-  urls.forEach(url => URL.revokeObjectURL(url));
-  urls = [];
+  localize($('drop-error'), 'blank');
 }
-function busy(value) {
+
+function setBusy(value) {
   input.disabled = value;
-  clear.hidden = !input.files.length;
+  picker.hidden = value;
+  progress.hidden = !value;
   localize(clear, value ? 'cancel' : 'clear');
-  $('progress').hidden = !value;
 }
+
 function reset() {
   generation++;
   const task = activeTask;
   activeTask = null;
-  if (task) void task.destroy().catch(() => {});
+  if (task && !task.destroyed) void task.destroy().catch(() => {});
   if (dialog.open) dialog.close('cancel');
-  $('password').value = '';
-  input.value = '';
+  password.value = '';
   clearResults();
-  localize($('file-info'), 'fileHint');
+  picker.parentElement.classList.remove('compact');
+  $('intro').hidden = false;
+  $('selection').hidden = true;
+  $('file-name').textContent = '';
+  localize($('file-size'), 'blank');
+  localize($('pick-label'), 'choosePDF');
   message('blank');
-  busy(false);
+  setBusy(false);
+  input.focus();
 }
 
-clear.addEventListener('click', reset);
-
-function showFiles(files) {
-  $('results').hidden = files.length === 0;
-  for (const file of files) {
-    const item = document.createElement('li');
-    item.className = 'attachment';
-    const title = document.createElement('h3');
-    title.className = 'filename';
-    title.textContent = file.name;
-    const meta = document.createElement('p');
-    meta.className = 'metadata';
-    localize(meta, 'fileMeta', { bytes: file.size, type: file.name.includes('.') ? file.name.split('.').pop().toUpperCase() : '' });
-    const actions = document.createElement('div');
-    actions.className = 'actions';
-    const share = document.createElement('button');
-    share.className = 'share';
-    localize(share, 'share');
-    localize(share, 'shareFile', { name: file.name }, 'aria-label');
-    share.disabled = !(navigator.share && navigator.canShare?.({ files: [file] }));
-    share.addEventListener('click', async () => {
-      share.disabled = true;
-      let denied = false;
-      try {
-        await navigator.share({ files: [file] });
-      } catch (error) {
-        // canShare() can succeed even when Android Chrome rejects the file type.
-        denied = error.name === 'NotAllowedError';
-        if (error.name !== 'AbortError') message('shareFailed', true);
-      } finally {
-        share.disabled = denied;
-      }
-    });
-    const download = document.createElement('a');
-    download.className = 'download';
-    localize(download, 'download');
-    download.download = file.name;
-    download.href = URL.createObjectURL(file);
-    urls.push(download.href);
-    localize(download, 'downloadFile', { name: file.name }, 'aria-label');
-    actions.append(share, download);
-    item.append(title, meta, actions);
-    if (share.disabled) {
-      const hint = document.createElement('p');
-      hint.className = 'metadata';
-      localize(hint, 'downloadHint');
-      item.append(hint);
-    }
-    $('files').append(item);
+function canShare(file) {
+  try {
+    return Boolean(navigator.share && navigator.canShare?.({ files: [file] }));
+  } catch {
+    return false;
   }
 }
 
-input.addEventListener('change', async () => {
-  const file = input.files[0];
-  clearResults();
-  message('blank');
-  localize($('file-info'), file ? 'fileInfo' : 'choosePDF', file ? { name: file.name, bytes: file.size } : {});
-  busy(false);
-  if (!file) return;
+function showFiles(files) {
+  for (const file of files) {
+    const item = $('attachment').content.firstElementChild.cloneNode(true);
+    item.querySelector('.filename').textContent = file.name;
+    const type = file.name.includes('.') ? file.name.split('.').pop().toUpperCase() : '';
+    localize(item.querySelector('.metadata'), 'fileMeta', { bytes: file.size, type });
+    const download = item.querySelector('.download');
+    download.download = file.name;
+    download.href = URL.createObjectURL(file);
+    localize(download.querySelector('span'), 'download');
+    localize(download, 'downloadFile', { name: file.name }, 'aria-label');
+
+    const share = item.querySelector('.share');
+    const hint = item.querySelector('.share-error');
+    share.hidden = !canShare(file);
+    localize(share.querySelector('span'), 'share');
+    localize(share, 'shareFile', { name: file.name }, 'aria-label');
+    share.addEventListener('click', async () => {
+      share.disabled = true;
+      localize(hint, 'blank');
+      try {
+        await navigator.share({ files: [file] });
+      } catch (error) {
+        // Android may report canShare() but refuse this extension at share time.
+        if (error.name === 'NotAllowedError') share.hidden = true;
+        if (error.name !== 'AbortError') localize(hint, 'shareFailed');
+      } finally {
+        share.disabled = share.hidden;
+      }
+    });
+    $('files').append(item);
+  }
+  $('results').hidden = files.length === 0;
+}
+
+async function extract(file) {
   const run = ++generation;
-  busy(true);
-  $('progress').removeAttribute('value');
+  clearResults();
+  picker.parentElement.classList.add('compact');
+  $('intro').hidden = true;
+  $('selection').hidden = false;
+  $('file-name').textContent = file.name;
+  localize($('file-size'), 'size', { bytes: file.size });
+  localize($('pick-label'), 'another');
+  if (input.matches(':focus-visible')) clear.focus();
+  setBusy(true);
+  progress.removeAttribute('value');
   message('opening');
   let task;
   try {
-    // ponytail: whole PDFs live in memory; revisit this limit after testing larger files on iPhone.
-    if (file.size > 100 * 1024 ** 2) throw Object.assign(new Error('PDF exceeds 100 MB'), { code: 'tooLarge' });
+    if (!file.size) return message('emptyFile', true);
+    if (file.size > 100 * 1024 ** 2) return message('tooLarge', true);
     const data = new Uint8Array(await file.arrayBuffer());
     if (run !== generation) return;
     task = activeTask = openPDF(data);
     task.onPassword = (reply, reason) => {
       if (run !== generation) return;
-      $('password').value = '';
+      password.value = '';
       localize($('password-message'), reason === PasswordResponses.INCORRECT_PASSWORD ? 'passwordIncorrect' : 'passwordPrompt');
       dialog.returnValue = '';
       dialog.onclose = () => {
-        const password = $('password').value;
-        $('password').value = '';
         if (run !== generation) return;
-        if (dialog.returnValue === 'open') reply(password);
+        const value = password.value;
+        password.value = '';
+        if (dialog.returnValue === 'open') reply(value);
         else reset();
       };
       dialog.showModal();
-      $('password').focus();
+      password.focus();
     };
     const pdf = await task.promise;
+    if (run !== generation) return;
     const { files, incomplete } = await extractAttachments(pdf, (page, total) => {
       if (run !== generation) return;
-      $('progress').max = total;
-      $('progress').value = page;
-      message('progress', false, { page, total });
+      progress.max = total;
+      progress.value = page;
+      if (page === 1 || page % Math.ceil(total / 20) === 0) message('progress', false, { page, total });
     });
     if (run !== generation) return;
     showFiles(files);
@@ -137,16 +139,42 @@ input.addEventListener('change', async () => {
     else message(files.length ? 'found' : 'empty', false, { count: files.length });
   } catch (error) {
     if (run !== generation) return;
-    const known = ['InvalidPDFException', 'PasswordException', 'UnknownErrorException'];
-    const codes = ['tooLarge', 'attachmentUnreadable'];
-    message(known.includes(error.name) ? error.name : codes.includes(error.code) ? error.code : 'extractFailed', true);
+    const known = ['InvalidPDFException', 'PasswordException', 'UnknownErrorException', 'NotReadableError', 'NotFoundError'];
+    message(known.includes(error.name) ? error.name : 'extractFailed', true);
   } finally {
-    if (task && !task.destroyed) await task.destroy().catch(() => {});
     if (run === generation) {
       activeTask = null;
-      busy(false);
+      setBusy(false);
     }
+    if (task && !task.destroyed) await task.destroy().catch(() => {});
   }
+}
+
+clear.addEventListener('click', reset);
+input.addEventListener('change', () => {
+  const file = input.files[0];
+  // Allow choosing the same PDF again, even after a failed attempt.
+  input.value = '';
+  if (file && !input.disabled) void extract(file);
+});
+input.disabled = false;
+
+window.addEventListener('dragover', event => {
+  if (!event.dataTransfer.types.includes('Files')) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = input.disabled ? 'none' : 'copy';
+  picker.classList.toggle('dragging', !input.disabled);
+});
+window.addEventListener('dragleave', event => {
+  if (!event.relatedTarget) picker.classList.remove('dragging');
+});
+window.addEventListener('drop', event => {
+  event.preventDefault();
+  picker.classList.remove('dragging');
+  if (input.disabled) return;
+  const files = event.dataTransfer.files;
+  if (files.length === 1) void extract(files[0]);
+  else localize($('drop-error'), 'onePDF');
 });
 
 if ('serviceWorker' in navigator) {
@@ -161,6 +189,7 @@ if ('serviceWorker' in navigator) {
     return navigator.serviceWorker.ready;
   }).then(() => {
     localize($('offline'), 'offlineReady');
+    $('availability').querySelector('svg').removeAttribute('hidden');
   }).catch(offlineFailed);
 } else {
   localize($('offline'), 'offlineUnsupported');

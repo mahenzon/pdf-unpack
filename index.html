@@ -3,7 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f4f5f7">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f8fe">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#101622">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="PDF Unpack" data-i18n='{"content":"appName"}'>
   <meta name="description" content="Extract attached files from PDFs on your device." data-i18n='{"content":"description"}'>
@@ -16,57 +18,121 @@
   <script type="module" src="./app.js"></script>
 </head>
 <body>
-  <main>
-    <header>
-      <div class="header-top">
-        <span class="eyebrow" data-i18n='{"text": "eyebrow"}'>PDF → FILES</span>
+  <header>
+    <div class="brand">
+      <img src="./icons/icon-192.png" width="38" height="38" alt="">
+      PDF Unpack
+    </div>
+    <div class="tools">
+      <div class="language">
+        <svg aria-hidden="true"><use href="./vendor/tabler/icons.svg#world"/></svg>
         <select id="language" aria-label="Language" data-i18n='{"aria-label":"language"}'>
           <option value="en" lang="en">EN</option>
           <option value="ru" lang="ru">RU</option>
         </select>
+        <svg aria-hidden="true" class="chevron"><use href="./vendor/tabler/icons.svg#chevron-down"/></svg>
       </div>
-      <h1 data-i18n='{"text": "appName"}'>PDF Unpack</h1>
-      <p data-i18n='{"text": "intro"}'>Extract files from a PDF and share them.</p>
-    </header>
+    </div>
+  </header>
 
-    <section class="panel" aria-label="Document" data-i18n='{"aria-label":"document"}'>
-      <label for="pdf" data-i18n='{"text": "choosePDF"}'>Choose a PDF</label>
-      <input id="pdf" type="file" accept=".pdf,application/pdf" aria-describedby="file-info">
-      <p id="file-info" class="muted" data-i18n='{"text": "fileHint"}'>Embedded attachments only, not page text or images. PDF up to 100 MB.</p>
-      <div class="actions">
-        <button id="clear" hidden data-i18n='{"text": "clear"}'>Clear</button>
+  <main>
+    <div id="intro">
+      <h1 data-i18n='{"text":"headline"}'>Extract PDF attachments</h1>
+      <p data-i18n='{"text":"intro"}'>Save and share files embedded in a PDF.</p>
+    </div>
+    <section id="workspace" aria-label="Document" data-i18n='{"aria-label":"document"}'>
+      <div id="selection" class="card" hidden>
+        <div class="row">
+          <svg class="source" aria-hidden="true"><use href="./vendor/tabler/icons.svg#file-type-pdf"/></svg>
+          <div class="info">
+            <h1 id="file-name" dir="auto"></h1>
+            <p id="file-size"></p>
+          </div>
+          <button id="clear" class="quiet" data-i18n='{"text":"clear"}'>Clear</button>
+        </div>
+        <progress id="progress" hidden aria-label="Extracting attachments" data-i18n='{"aria-label":"extracting"}'></progress>
       </div>
-      <progress id="progress" hidden aria-label="Extracting attachments" data-i18n='{"aria-label":"extracting"}'></progress>
-      <p id="status" role="status" aria-live="polite"></p>
+      <div class="summary">
+        <p id="status" role="status" aria-live="polite"></p>
+        <label id="picker" class="card">
+          <input id="pdf" type="file" accept=".pdf,application/pdf" aria-labelledby="pick-label" aria-describedby="file-hint" disabled>
+          <img class="illustration" src="./icons/unpack.svg" alt="" width="300" height="180">
+          <span class="button primary">
+            <svg aria-hidden="true"><use href="./vendor/tabler/icons.svg#folder-open"/></svg>
+            <span id="pick-label" data-i18n='{"text":"choosePDF"}'>Choose PDF</span>
+          </span>
+          <span id="file-hint">
+            <span class="desktop" data-i18n='{"text":"drop"}'>or drag and drop here</span>
+            <span data-i18n='{"text":"fileHint"}'>Up to 100 MB</span>
+          </span>
+        </label>
+      </div>
+      <p id="drop-error" role="alert"></p>
+      <noscript>Enable JavaScript to extract attachments. / Для извлечения вложений включите JavaScript в браузере.</noscript>
     </section>
-
-    <section id="results" hidden aria-labelledby="result-heading">
-      <h2 id="result-heading" data-i18n='{"text": "results"}'>Found files</h2>
-      <ul id="files"></ul>
+    <section id="results" hidden aria-labelledby="status">
+      <ul id="files" class="card"></ul>
     </section>
 
     <footer>
-      <p data-i18n='{"text": "privacy"}'>PDFs and attachments are processed on your device. Documents are never uploaded.</p>
-      <p id="offline" role="status" data-i18n='{"text": "offlinePreparing"}'>Preparing offline access…</p>
+      <div class="assurances">
+        <span>
+          <svg aria-hidden="true"><use href="./vendor/tabler/icons.svg#shield-check"/></svg>
+          <span data-i18n='{"text":"privacy"}'>Files stay on your device</span>
+        </span>
+        <span id="availability">
+          <svg hidden aria-hidden="true"><use href="./vendor/tabler/icons.svg#circle-check"/></svg>
+          <span id="offline" role="status" data-i18n='{"text":"offlinePreparing"}'>Preparing offline access…</span>
+        </span>
+      </div>
       <details>
-        <summary data-i18n='{"text": "iphoneHelp"}'>How to use on iPhone</summary>
-        <p data-i18n='{"text": "iphoneOpen"}'>In Mail, open the PDF → Share → Save to Files. Then select it here.</p>
-        <p data-i18n='{"text": "iphoneInstall"}'>To add the app to your Home Screen, open this site in Safari → Share → Add to Home Screen.</p>
-        <p data-i18n='{"text": "iphoneOffline"}'>To work offline, the PDF must also be downloaded to your device.</p>
+        <summary>
+          <svg aria-hidden="true"><use href="./vendor/tabler/icons.svg#help-circle"/></svg>
+          <span data-i18n='{"text":"help"}'>How it works</span>
+          <svg class="chevron" aria-hidden="true"><use href="./vendor/tabler/icons.svg#chevron-down"/></svg>
+        </summary>
+        <div class="card help">
+          <p data-i18n='{"text":"scope"}'></p>
+          <p data-i18n='{"text":"iphoneOpen"}'></p>
+          <p data-i18n='{"text":"saveHelp"}'></p>
+          <p data-i18n='{"text":"iphoneInstall"}'></p>
+        </div>
       </details>
     </footer>
-    <noscript>Enable JavaScript to extract attachments. / Для извлечения вложений включите JavaScript в браузере.</noscript>
   </main>
 
-  <dialog id="password-dialog" aria-labelledby="password-title">
+  <template id="attachment">
+    <li class="attachment">
+      <div class="row">
+        <svg aria-hidden="true"><use href="./vendor/tabler/icons.svg#file-text"/></svg>
+        <div class="info">
+          <h2 class="filename" dir="auto"></h2>
+          <p class="metadata"></p>
+        </div>
+        <div class="actions">
+          <button class="share">
+            <svg aria-hidden="true"><use href="./vendor/tabler/icons.svg#share-2"/></svg>
+            <span data-i18n='{"text":"share"}'></span>
+          </button>
+          <a class="download button">
+            <svg aria-hidden="true"><use href="./vendor/tabler/icons.svg#download"/></svg>
+            <span data-i18n='{"text":"download"}'></span>
+          </a>
+        </div>
+      </div>
+      <p class="share-error" role="alert"></p>
+    </li>
+  </template>
+
+  <dialog id="password-dialog" aria-labelledby="password-title" aria-describedby="password-message">
     <form method="dialog">
-      <h2 id="password-title" data-i18n='{"text": "passwordTitle"}'>PDF password</h2>
-      <p id="password-message" data-i18n='{"text": "passwordPrompt"}'>Enter the document password.</p>
-      <label for="password" data-i18n='{"text": "password"}'>Password</label>
-      <input id="password" type="password" autocomplete="off" required>
+      <h2 id="password-title" data-i18n='{"text":"passwordTitle"}'>PDF password</h2>
+      <p id="password-message" data-i18n='{"text":"passwordPrompt"}'>Enter the document password.</p>
+      <label for="password" data-i18n='{"text":"password"}'>Password</label>
+      <input id="password" type="password" autocomplete="off" required autofocus>
       <div class="actions">
-        <button value="open" class="primary" data-i18n='{"text": "open"}'>Open</button>
-        <button value="cancel" formnovalidate data-i18n='{"text": "cancel"}'>Cancel</button>
+        <button value="open" class="primary" data-i18n='{"text":"open"}'>Open</button>
+        <button value="cancel" formnovalidate data-i18n='{"text":"cancel"}'>Cancel</button>
       </div>
     </form>
   </dialog>

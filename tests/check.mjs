@@ -58,11 +58,14 @@ export async function checkSelection() {
     changeLanguage('en');
     assert(doc.title === 'PDF Unpack', 'English page title');
     const input = doc.getElementById('pdf');
-    for (const empty of [false, true]) {
+    const selectFile = data => {
       const transfer = new DataTransfer();
-      transfer.items.add(new File([fixture({ empty })], 'test.pdf', { type: 'application/pdf' }));
+      transfer.items.add(new File([data], 'test.pdf', { type: 'application/pdf' }));
       input.files = transfer.files;
       input.dispatchEvent(new Event('change'));
+    };
+    for (const empty of [false, true]) {
+      selectFile(fixture({ empty }));
       if (!input.disabled) throw new Error('File selection must start extraction immediately');
       changeLanguage('ru');
       assert(doc.getElementById('status').textContent === 'Открываю PDF…' && input.disabled, 'Switch language during extraction');
@@ -77,12 +80,12 @@ export async function checkSelection() {
       changeLanguage('en');
       assert(doc.getElementById('status').textContent === (empty ? 'This PDF has no attached files.' : 'Attachments found: 3'), `Translate existing results: ${doc.getElementById('status').textContent}`);
       if (link) {
-        assert(link.textContent === 'Download' && link.href === href, 'Switch preserves download URL');
+        assert(link.textContent.trim() === 'Download' && link.href === href, 'Switch preserves download URL');
         assert(link.getAttribute('aria-label') === 'Download same.txt', 'Translate accessible download label');
         assert(doc.querySelector('.metadata').textContent === '17 B · TXT', 'Translate file size');
         const share = doc.querySelector('.share');
-        assert([...doc.querySelectorAll('.share')].every(button => button.textContent === 'Open in…'), 'All file types must use Open in…');
-        assert(share.getAttribute('aria-label') === 'Open same.txt in another app', 'Accessible open label');
+        assert([...doc.querySelectorAll('.share')].every(button => button.textContent.trim() === 'Open in…'), 'All file types must use Open in…');
+        assert(share.getAttribute('aria-label') === 'Open in… (same.txt)', 'Accessible open label');
         const initialStatus = doc.getElementById('status').textContent;
         for (const error of [null, 'AbortError', 'DataError', 'NotAllowedError']) {
           shareError = error;
@@ -92,7 +95,7 @@ export async function checkSelection() {
           assert(share.disabled === (error === 'NotAllowedError'), 'Browser denial must disable Share; cancellation/transient errors must allow retry');
           assert(link.href === href && !doc.getElementById('results').hidden, 'Share failure must preserve Download and extracted files');
           if (!error || error === 'AbortError') assert(doc.getElementById('status').textContent === initialStatus, 'Sharing or cancelling must not show an error');
-          else assert(doc.getElementById('status').textContent.includes('Download'), 'Share failure must explain the download fallback');
+          else assert(doc.querySelector('.share-error').textContent.includes('Download'), 'Share failure must explain the download fallback');
         }
       }
     }
@@ -103,15 +106,29 @@ export async function checkSelection() {
       while (!condition() && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 20));
       assert(condition(), label);
     };
+    selectFile(fixture());
+    doc.getElementById('clear').click();
+    assert(!input.disabled && !doc.getElementById('intro').hidden, 'Cancel must restore the picker immediately');
+    selectFile('');
+    assert(doc.getElementById('status').textContent.includes('empty'), 'Empty file needs a specific error');
+    selectFile('invalid');
+    await waitFor(() => !input.disabled, 'Invalid file did not finish');
+    assert(doc.getElementById('status').classList.contains('error') && doc.getElementById('results').hidden,
+      'Malformed file must show an error, never cancelled results');
+    Object.defineProperty(frame.contentWindow.navigator, 'canShare', {
+      configurable: true, value: () => { throw new Error('Unsupported file type'); },
+    });
+    selectFile(fixture({ broken: true }));
+    await waitFor(() => !input.disabled, 'Partial scan did not finish');
+    assert(doc.querySelectorAll('.download').length === 2 && doc.querySelector('.share').hidden &&
+      doc.getElementById('status').classList.contains('error'), 'Show partial warning and downloads without sharing');
+    assert(!input.value, 'Picker must allow same-file retry');
     // Generated with pypdf, one text attachment, document password "test".
     const encrypted = await (await fetch('./locked.pdf')).blob();
     const dialog = doc.getElementById('password-dialog');
     const password = doc.getElementById('password');
     const openLocked = async () => {
-      const transfer = new DataTransfer();
-      transfer.items.add(new File([encrypted], 'locked.pdf', { type: 'application/pdf' }));
-      input.files = transfer.files;
-      input.dispatchEvent(new Event('change'));
+      selectFile(encrypted);
       await waitFor(() => dialog.open, 'Password prompt missing');
     };
     await openLocked();
