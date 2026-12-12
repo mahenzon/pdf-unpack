@@ -58,24 +58,28 @@
       </div>
       <div class="summary">
         <p id="status" role="status" aria-live="polite"></p>
-        <label id="picker" class="card">
-          <input id="pdf" type="file" accept=".pdf,application/pdf" aria-labelledby="pick-label" aria-describedby="file-hint" disabled>
-          <img class="illustration" src="./icons/unpack.svg" alt="" width="300" height="180">
-          <span class="button primary">
-            <svg aria-hidden="true"><use href="./vendor/tabler/icons.svg#folder-open"/></svg>
-            <span id="pick-label" data-i18n='{"text":"choosePDF"}'>Choose PDF</span>
-          </span>
-          <span id="file-hint">
-            <span class="desktop" data-i18n='{"text":"drop"}'>or drag and drop here</span>
-            <span data-i18n='{"text":"fileHint"}'>Up to 100 MB</span>
-          </span>
-        </label>
+        <a id="archive" class="button primary" hidden>
+          <svg aria-hidden="true"><use href="./vendor/tabler/icons.svg#file-zip"/></svg>
+          <span data-i18n='{"text":"downloadAll"}'>Download all (ZIP)</span>
+        </a>
       </div>
+      <section id="results" hidden aria-labelledby="status">
+        <ul id="files" class="card"></ul>
+      </section>
+      <label id="picker" class="card">
+        <input id="pdf" type="file" accept=".pdf,application/pdf" aria-labelledby="pick-label" aria-describedby="file-hint" disabled>
+        <img class="illustration" src="./icons/unpack.svg" alt="" width="300" height="180">
+        <span class="button primary">
+          <svg aria-hidden="true"><use href="./vendor/tabler/icons.svg#folder-open"/></svg>
+          <span id="pick-label" data-i18n='{"text":"choosePDF"}'>Choose PDF</span>
+        </span>
+        <span id="file-hint">
+          <span class="desktop" data-i18n='{"text":"drop"}'>or drag and drop here</span>
+          <span data-i18n='{"text":"fileHint"}'>Up to 100 MB</span>
+        </span>
+      </label>
       <p id="drop-error" role="alert"></p>
       <noscript>Enable JavaScript to extract attachments. / Для извлечения вложений включите JavaScript в браузере.</noscript>
-    </section>
-    <section id="results" hidden aria-labelledby="status">
-      <ul id="files" class="card"></ul>
     </section>
 
     <footer>

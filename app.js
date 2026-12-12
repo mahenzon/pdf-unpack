@@ -1,5 +1,6 @@
 import { initLanguage, localize } from './i18n.js';
-import { openPDF, extractAttachments, PasswordResponses } from './extract.js';
+import { openPDF, extractAttachments, safeName, PasswordResponses } from './extract.js';
+import { makeZip } from './zip.js';
 import { initInstall } from './install.js';
 
 initLanguage();
@@ -9,7 +10,8 @@ const $ = id => document.getElementById(id);
 const input = $('pdf'), clear = $('clear'), status = $('status');
 const dialog = $('password-dialog'), password = $('password');
 const progress = $('progress'), picker = $('picker');
-let activeTask = null, generation = 0;
+const archive = $('archive');
+let activeTask = null, generation = 0, archiveTask;
 
 function message(key, error = false, params = {}) {
   localize(status, key, params);
@@ -17,6 +19,11 @@ function message(key, error = false, params = {}) {
 }
 
 function clearResults() {
+  archiveTask?.abort();
+  if (archive.href) URL.revokeObjectURL(archive.href);
+  archive.removeAttribute('href');
+  archive.removeAttribute('download');
+  archive.hidden = true;
   for (const link of $('files').querySelectorAll('a')) URL.revokeObjectURL(link.href);
   $('files').replaceChildren();
   $('results').hidden = true;
@@ -38,7 +45,7 @@ function reset() {
   if (dialog.open) dialog.close('cancel');
   password.value = '';
   clearResults();
-  picker.parentElement.classList.remove('compact');
+  $('workspace').classList.remove('compact');
   $('intro').hidden = false;
   $('selection').hidden = true;
   $('file-name').textContent = '';
@@ -54,6 +61,23 @@ function canShare(file) {
     return Boolean(navigator.share && navigator.canShare?.({ files: [file] }));
   } catch {
     return false;
+  }
+}
+
+async function prepareArchive(files, sourceName) {
+  archiveTask = new AbortController();
+  const { signal } = archiveTask;
+  archive.hidden = false;
+  localize(archive.querySelector('span'), 'preparingZip');
+  try {
+    const zip = await makeZip(files, signal);
+    if (signal.aborted) return;
+    archive.download = safeName(sourceName.replace(/\.pdf$/i, '')) + '.zip';
+    archive.href = URL.createObjectURL(zip);
+    localize(archive.querySelector('span'), 'downloadAll');
+  } catch {
+    // Individual downloads remain usable if this device cannot build the archive.
+    if (!signal.aborted) archive.hidden = true;
   }
 }
 
@@ -95,7 +119,7 @@ function showFiles(files) {
 async function extract(file) {
   const run = ++generation;
   clearResults();
-  picker.parentElement.classList.add('compact');
+  $('workspace').classList.add('compact');
   $('intro').hidden = true;
   $('selection').hidden = false;
   $('file-name').textContent = file.name;
@@ -137,6 +161,7 @@ async function extract(file) {
     });
     if (run !== generation) return;
     showFiles(files);
+    if (files.length > 1) void prepareArchive(files, file.name);
     if (incomplete) message(files.length ? 'partial' : 'attachmentUnreadable', true, { count: files.length });
     else message(files.length ? 'found' : 'empty', false, { count: files.length });
   } catch (error) {

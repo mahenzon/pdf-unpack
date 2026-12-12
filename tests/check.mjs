@@ -91,15 +91,35 @@ export async function checkSelection() {
       changeLanguage('ru');
       assert(doc.getElementById('status').textContent === 'Открываю PDF…' && input.disabled, 'Switch language during extraction');
       await waitFor(() => !input.disabled, 'Extraction timed out');
-      const expected = empty ? 'В этом PDF нет вложенных файлов.' : 'Найдено вложений: 3';
+      const expected = empty ? 'В этом PDF нет вложенных файлов.' : 'Вложения (3)';
       if (doc.getElementById('status').textContent !== expected || doc.querySelectorAll('.attachment').length !== (empty ? 0 : 3)) {
         throw new Error('Selection must automatically show attachments and replace previous results');
       }
       const link = doc.querySelector('.download');
       const href = link?.href;
       changeLanguage('en');
-      assert(doc.getElementById('status').textContent === (empty ? 'This PDF has no attached files.' : 'Attachments found: 3'), `Translate existing results: ${doc.getElementById('status').textContent}`);
+      assert(doc.getElementById('status').textContent === (empty ? 'This PDF has no attached files.' : 'Attachments (3)'), `Translate existing results: ${doc.getElementById('status').textContent}`);
+      const archive = doc.getElementById('archive');
+      if (!link) assert(archive.hidden && !archive.href, 'Clear ZIP on document replacement');
       if (link) {
+        await waitFor(() => archive.href, 'ZIP download did not become ready');
+        assert(archive.download === 'test.zip', 'Use source name for ZIP');
+        const zip = new DataView(await (await fetch(archive.href)).arrayBuffer());
+        assert(zip.getUint32(0, true) === 0x04034b50 && zip.getUint32(zip.byteLength - 22, true) === 0x06054b50 &&
+          zip.getUint16(zip.byteLength - 12, true) === 3, 'Expected a ZIP with three entries');
+        let entry = zip.getUint32(zip.byteLength - 6, true);
+        const checksums = [0xa6362009, 0x5126b1d5, 0xc2b3ea8e];
+        for (const [i, download] of [...doc.querySelectorAll('.download')].entries()) {
+          const offset = zip.getUint32(entry + 42, true);
+          const length = zip.getUint16(entry + 28, true);
+          const name = new TextDecoder().decode(new Uint8Array(zip.buffer, entry + 46, length));
+          assert(name === download.download && zip.getUint32(entry + 16, true) === checksums[i],
+            'ZIP directory must match the download names and CRCs');
+          const payload = new Uint8Array(zip.buffer, offset + 30 + length, zip.getUint32(entry + 20, true));
+          assert(String(payload) === String(new Uint8Array(await (await fetch(download.href)).arrayBuffer())),
+            'ZIP member must match the individual file');
+          entry += 46 + length;
+        }
         assert(link.textContent.trim() === 'Download' && link.href === href, 'Switch preserves download URL');
         assert(link.getAttribute('aria-label') === 'Download same.txt', 'Translate accessible download label');
         assert(doc.querySelector('.metadata').textContent === '17 B · TXT', 'Translate file size');
@@ -172,6 +192,7 @@ export async function checkSelection() {
     password.value = 'test';
     dialog.querySelector('[value="open"]').click();
     await waitFor(() => !input.disabled, 'Unlock timed out');
+    assert(doc.getElementById('archive').hidden, 'No ZIP action for one attachment');
     assert(!password.value && doc.querySelector('.download')?.download === 'readme.txt', 'Unlock the attachment');
     assert(await (await fetch(doc.querySelector('.download').href)).text() === 'Unlocked!\n', 'Decrypted bytes');
     doc.getElementById('clear').click();
@@ -179,7 +200,7 @@ export async function checkSelection() {
     assert(localStorage.getItem(languageKey) === 'ru', 'Remember explicit language');
     await new Promise(resolve => { frame.onload = resolve; frame.contentWindow.location.reload(); });
     assert(frame.contentDocument.documentElement.lang === 'ru' && frame.contentDocument.getElementById('language').value === 'ru', 'Restore language after reload');
-    return 'OK: install actions, language, selection, drop, cancel, sharing, fallback and password retry';
+    return 'OK: install actions, language, selection, drop, cancel, ZIP contents, sharing, fallback and password retry';
   } finally {
     if (saved === null) localStorage.removeItem(languageKey);
     else localStorage.setItem(languageKey, saved);
