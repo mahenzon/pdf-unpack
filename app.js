@@ -110,6 +110,7 @@ input.addEventListener('change', async () => {
     if (run !== generation) return;
     task = activeTask = openPDF(data);
     task.onPassword = (reply, reason) => {
+      if (run !== generation) return;
       $('password').value = '';
       localize($('password-message'), reason === PasswordResponses.INCORRECT_PASSWORD ? 'passwordIncorrect' : 'passwordPrompt');
       dialog.returnValue = '';
@@ -124,7 +125,7 @@ input.addEventListener('change', async () => {
       $('password').focus();
     };
     const pdf = await task.promise;
-    const files = await extractAttachments(pdf, (page, total) => {
+    const { files, incomplete } = await extractAttachments(pdf, (page, total) => {
       if (run !== generation) return;
       $('progress').max = total;
       $('progress').value = page;
@@ -132,14 +133,15 @@ input.addEventListener('change', async () => {
     });
     if (run !== generation) return;
     showFiles(files);
-    message(files.length ? 'found' : 'empty', false, { count: files.length });
+    if (incomplete) message(files.length ? 'partial' : 'attachmentUnreadable', true, { count: files.length });
+    else message(files.length ? 'found' : 'empty', false, { count: files.length });
   } catch (error) {
     if (run !== generation) return;
     const known = ['InvalidPDFException', 'PasswordException', 'UnknownErrorException'];
     const codes = ['tooLarge', 'attachmentUnreadable'];
     message(known.includes(error.name) ? error.name : codes.includes(error.code) ? error.code : 'extractFailed', true);
   } finally {
-    if (task) await task.destroy().catch(() => {});
+    if (task && !task.destroyed) await task.destroy().catch(() => {});
     if (run === generation) {
       activeTask = null;
       busy(false);

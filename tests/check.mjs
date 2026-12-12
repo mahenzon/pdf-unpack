@@ -1,15 +1,15 @@
 // Small, real PDF fixtures: no test framework or fixture-generation dependencies.
-export function fixture({ empty = false, broken = false } = {}) {
+export function fixture({ empty = false, broken = false, firstId = 'one', second = 'second attachment\n' } = {}) {
   const unicode = value => '<FEFF' + Array.from(value, c => c.charCodeAt(0).toString(16).padStart(4, '0')).join('') + '>';
   const stream = value => `<< /Type /EmbeddedFile /Length ${value.length} >>\nstream\n${value}\nendstream`;
   const objects = [
-    `<< /Type /Catalog /Pages 2 0 R ${empty ? '' : '/Names << /EmbeddedFiles << /Names [(one) 4 0 R (two) 6 0 R] >> >>'} >>`,
+    `<< /Type /Catalog /Pages 2 0 R ${empty ? '' : `/Names << /EmbeddedFiles << /Names [(${firstId}) 4 0 R (two) 6 0 R] >> >>`} >>`,
     '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
     `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] ${empty ? '' : '/Annots [8 0 R 11 0 R]'} >>`,
     `<< /Type /Filespec /F (same.txt) /EF << /F ${broken ? '99' : '5'} 0 R >> >>`,
     stream('first attachment\n'),
     '<< /Type /Filespec /F (same.txt) /EF << /F 7 0 R >> >>',
-    stream('second attachment\n'),
+    stream(second),
     '<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 20 20] /FS 9 0 R >>',
     `<< /Type /Filespec /F (binary.bin) /UF ${unicode('данные.bin')} /EF << /F 10 0 R >> >>`,
     stream('\x00\xff\x01\x80\x0a'),
@@ -98,11 +98,42 @@ export async function checkSelection() {
     }
     doc.getElementById('clear').click();
     if (input.value || doc.getElementById('status').textContent) throw new Error('Clear must reset selection');
+    const waitFor = async (condition, label) => {
+      const deadline = Date.now() + 10000;
+      while (!condition() && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 20));
+      assert(condition(), label);
+    };
+    // Generated with pypdf, one text attachment, document password "test".
+    const encrypted = await (await fetch('./locked.pdf')).blob();
+    const dialog = doc.getElementById('password-dialog');
+    const password = doc.getElementById('password');
+    const openLocked = async () => {
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([encrypted], 'locked.pdf', { type: 'application/pdf' }));
+      input.files = transfer.files;
+      input.dispatchEvent(new Event('change'));
+      await waitFor(() => dialog.open, 'Password prompt missing');
+    };
+    await openLocked();
+    dialog.querySelector('[value="cancel"]').click();
+    await waitFor(() => !input.disabled && !dialog.open, 'Password cancellation must reset the picker');
+    await openLocked();
+    password.value = 'incorrect';
+    dialog.querySelector('[value="open"]').click();
+    await waitFor(() => dialog.open && doc.getElementById('password-message').textContent.includes('Incorrect'),
+      'Incorrect password must allow a retry');
+    assert(!password.value, 'Remove rejected password');
+    password.value = 'test';
+    dialog.querySelector('[value="open"]').click();
+    await waitFor(() => !input.disabled, 'Unlock timed out');
+    assert(!password.value && doc.querySelector('.download')?.download === 'readme.txt', 'Unlock the attachment');
+    assert(await (await fetch(doc.querySelector('.download').href)).text() === 'Unlocked!\n', 'Decrypted bytes');
+    doc.getElementById('clear').click();
     changeLanguage('ru');
     assert(localStorage.getItem(languageKey) === 'ru', 'Remember explicit language');
     await new Promise(resolve => { frame.onload = resolve; frame.contentWindow.location.reload(); });
     assert(frame.contentDocument.documentElement.lang === 'ru' && frame.contentDocument.getElementById('language').value === 'ru', 'Restore language after reload');
-    return 'OK: language, selection, clear; Open in…, cancellation, rejection, and download fallback';
+    return 'OK: language, selection, clear, sharing and fallback, password cancel, retry and unlock';
   } finally {
     if (saved === null) localStorage.removeItem(languageKey);
     else localStorage.setItem(languageKey, saved);
@@ -123,24 +154,42 @@ export async function run({ workerSrc } = {}) {
     try { return await extractAttachments(await task.promise); }
     finally { await task.destroy(); }
   }
-  const files = await read(fixture());
+  const { files, incomplete } = await read(fixture({ firstId: '' }));
+  assert(!incomplete, 'An empty name-tree key is valid');
   assert(files.length === 3, 'Must find catalog + page attachments and remove repeated references');
-  assert(files[0].name === 'same.txt' && files[1].name === 'same.txt', 'Keep different files with the same name');
+  assert(files[0].name === 'same.txt' && files[1].name === 'same (2).txt', 'Keep different files with the same name');
   assert(await files[0].text() === 'first attachment\n', 'First file bytes changed');
   assert(await files[1].text() === 'second attachment\n', 'Second file bytes changed');
   assert(files[0].type === 'text/plain', 'Expected text/plain MIME');
   assert(files[2].name === 'данные.bin', 'Cyrillic filename changed');
   assert(String(new Uint8Array(await files[2].arrayBuffer())) === '0,255,1,128,10', 'Binary payload changed');
   log.push('OK: catalog + page attachments, duplicate references, same names, Cyrillic, exact binary bytes');
-  assert((await read(fixture({ empty: true }))).length === 0, 'Empty PDF must return no attachments');
+  const identical = await read(fixture({ second: 'first attachment\n' }));
+  assert(identical.files.length === 2, 'Merge equal bytes under different IDs');
+  const different = await read(fixture({ second: 'FIRST attachment\n' }));
+  assert(different.files.length === 3, 'Keep different bytes of the same length');
+  const empty = await read(fixture({ empty: true }));
+  assert(!empty.incomplete && empty.files.length === 0, 'Empty PDF must return no attachments');
   log.push('OK: document without attachments');
-  for (const data of [fixture({ broken: true }), new TextEncoder().encode('not a PDF')]) {
-    let failed = false;
-    try { await read(data); } catch { failed = true; }
-    assert(failed, 'Corrupt document must produce an error, not an empty result');
-  }
-  log.push('OK: corrupt attachment and invalid PDF report an error');
-  assert(safeName('../../secret.txt') === 'secret.txt' && safeName('..') === 'attachment', 'Unsafe filename');
+  const partial = await read(fixture({ broken: true }));
+  assert(partial.incomplete && partial.files.length === 2 && await partial.files[0].text() === 'second attachment\n',
+    'Bad reference must warn and keep healthy attachments');
+  const pageProgress = [];
+  const damagedPage = await extractAttachments({
+    getAttachments: () => null, numPages: 2,
+    getPage(number) {
+      if (number === 1) throw new Error('Bad page');
+      return { getAnnotations: () => [{ file: { filename: 'blank', content: new Uint8Array() } }], cleanup() {} };
+    },
+  }, page => pageProgress.push(page));
+  assert(damagedPage.incomplete && damagedPage.files[0].size === 0 && String(pageProgress) === '1,2',
+    'Continue past a broken page and preserve zero-byte attachments');
+  let failed = false;
+  try { await read(new TextEncoder().encode('not a PDF')); } catch { failed = true; }
+  assert(failed, 'Invalid document must produce an error, not an empty result');
+  log.push('OK: partial recovery, page progress, invalid PDF');
+  assert(safeName('../../secret.txt') === 'secret.txt' && safeName('..') === 'attachment' &&
+    safeName('..\\a\u202eb:c.txt. ') === 'ab_c.txt', 'Unsafe filename');
   log.push('OK: filenames cannot contain paths');
   return log;
 }

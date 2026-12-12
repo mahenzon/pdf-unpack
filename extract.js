@@ -19,38 +19,86 @@ const mimeTypes = {
 };
 
 export function safeName(name) {
-  return String(name || '').split(/[/\\]/).pop().replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').trim().replace(/^\.+$/, '') || 'attachment';
+  return String(name || '').split(/[/\\]/).pop().normalize('NFC')
+    .replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
+    .replace(/[<>:"|?*]/g, '_').replace(/^[. ]+|[. ]+$/g, '').trim() || 'attachment';
+}
+
+function uniqueName(name, used) {
+  const dot = name.lastIndexOf('.');
+  const stem = dot > 0 ? name.slice(0, dot) : name;
+  const extension = dot > 0 ? name.slice(dot) : '';
+  let candidate = name;
+  for (let i = 2; used.has(candidate.toLowerCase()); i++) candidate = `${stem} (${i})${extension}`;
+  used.add(candidate.toLowerCase());
+  return candidate;
+}
+
+// Most names are unique. Only reread bytes on a possible collision, in bounded chunks.
+async function sameBytes(file, bytes) {
+  const chunkSize = 256 * 1024;
+  for (let offset = 0; offset < file.size; offset += chunkSize) {
+    const chunk = new Uint8Array(await file.slice(offset, offset + chunkSize).arrayBuffer());
+    for (let i = 0; i < chunk.length; i++) if (bytes[offset + i] !== chunk[i]) return false;
+  }
+  return true;
 }
 
 export async function extractAttachments(pdf, onProgress = () => {}) {
   const files = [];
-  const seen = new Set();
+  const candidates = new Map();
+  const usedNames = new Set();
   const ids = new Set();
-  async function add(id, attachment) {
-    if (id && ids.has(id)) return;
-    const content = attachment.content ?? (id ? await pdf.getAttachmentContent(id) : null);
-    if (!(content instanceof Uint8Array)) throw Object.assign(new Error('Unreadable attachment'), { code: 'attachmentUnreadable' });
-    const name = safeName(attachment.filename);
-    const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', content)), b => b.toString(16).padStart(2, '0')).join('');
-    const key = `${name}:${hash}`;
-    if (!seen.has(key)) {
-      files.push(new File([content], name, { type: mimeTypes[name.split('.').pop().toLowerCase()] || 'application/octet-stream' }));
-      seen.add(key);
-    }
-    if (id) ids.add(id);
-  }
-  for (const [id, attachment] of await pdf.getAttachments() || []) await add(id, attachment);
-  // ponytail: scan pages sequentially to limit memory; no page rendering is needed.
-  for (let number = 1; number <= pdf.numPages; number++) {
-    const page = await pdf.getPage(number);
+  let incomplete = false;
+
+  // A bad reference or page shouldn't discard unrelated readable files.
+  async function read(operation) {
     try {
-      for (const annotation of await page.getAnnotations({ intent: 'any' })) {
-        if (annotation.file) await add(annotation.fileId, annotation.file);
+      return await operation();
+    } catch (error) {
+      if (pdf.loadingTask?.destroyed || ['AbortException', 'PasswordException'].includes(error.name)) throw error;
+      incomplete = true;
+      return null;
+    }
+  }
+
+  async function add(id, attachment) {
+    if (id != null && ids.has(id)) return;
+    const content = attachment?.content ?? (id != null ? await read(() => pdf.getAttachmentContent(id)) : null);
+    if (!(content instanceof Uint8Array)) {
+      incomplete = true;
+      return;
+    }
+    if (id != null) ids.add(id);
+    const name = safeName(attachment.filename);
+    const key = `${content.byteLength}:${name}`;
+    const matches = candidates.get(key) || [];
+    for (const previous of matches) if (await sameBytes(previous, content)) return;
+
+    const extension = name.includes('.') ? name.split('.').pop().toLowerCase() : '';
+    const type = Object.hasOwn(mimeTypes, extension) ? mimeTypes[extension] : 'application/octet-stream';
+    const file = new File([content], uniqueName(name, usedNames), { type });
+    matches.push(file);
+    candidates.set(key, matches);
+    files.push(file);
+  }
+
+  const catalog = await read(() => pdf.getAttachments());
+  for (const [id, attachment] of catalog || []) await add(id, attachment);
+  // Scan sequentially and release each page without rendering it.
+  for (let number = 1; number <= pdf.numPages; number++) {
+    const page = await read(() => pdf.getPage(number));
+    if (page) {
+      try {
+        const annotations = await read(() => page.getAnnotations({ intent: 'any' }));
+        for (const annotation of annotations || []) {
+          if (annotation.file) await add(annotation.fileId, annotation.file);
+        }
+      } finally {
+        page.cleanup();
       }
-    } finally {
-      page.cleanup();
     }
     onProgress(number, pdf.numPages);
   }
-  return files;
+  return { files, incomplete };
 }

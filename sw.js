@@ -1,5 +1,5 @@
 const PREFIX = `pdf-attachments-${self.registration.scope}-`;
-const CACHE = `${PREFIX}v1.0.1`;
+const CACHE = `${PREFIX}v1.1.0`;
 const ASSETS = [
   './', './index.html', './style.css', './app.js', './i18n.js', './extract.js', './manifest.webmanifest',
   './compat.js', './pdf-worker.js',
