@@ -1,5 +1,4 @@
 import { initLanguage, localize } from './i18n.js';
-import { openPDF, extractAttachments, safeName, PasswordResponses } from './extract.js';
 import { makeZip } from './zip.js';
 import { initInstall } from './install.js';
 
@@ -64,7 +63,7 @@ function canShare(file) {
   }
 }
 
-async function prepareArchive(files, sourceName) {
+async function prepareArchive(files, name) {
   archiveTask = new AbortController();
   const { signal } = archiveTask;
   archive.hidden = false;
@@ -72,7 +71,7 @@ async function prepareArchive(files, sourceName) {
   try {
     const zip = await makeZip(files, signal);
     if (signal.aborted) return;
-    archive.download = safeName(sourceName.replace(/\.pdf$/i, '')) + '.zip';
+    archive.download = name;
     archive.href = URL.createObjectURL(zip);
     localize(archive.querySelector('span'), 'downloadAll');
   } catch {
@@ -133,6 +132,11 @@ async function extract(file) {
   try {
     if (!file.size) return message('emptyFile', true);
     if (file.size > 100 * 1024 ** 2) return message('tooLarge', true);
+    // Keep installation, language and recovery available if PDF.js cannot load.
+    const engine = await import('./extract.js').catch(() => null);
+    if (run !== generation) return;
+    if (!engine) return message('engineFailed', true);
+    const { openPDF, extractAttachments, safeName, PasswordResponses } = engine;
     const data = new Uint8Array(await file.arrayBuffer());
     if (run !== generation) return;
     task = activeTask = openPDF(data);
@@ -161,7 +165,7 @@ async function extract(file) {
     });
     if (run !== generation) return;
     showFiles(files);
-    if (files.length > 1) void prepareArchive(files, file.name);
+    if (files.length > 1) void prepareArchive(files, safeName(file.name.replace(/\.pdf$/i, '')) + '.zip');
     if (incomplete) message(files.length ? 'partial' : 'attachmentUnreadable', true, { count: files.length });
     else message(files.length ? 'found' : 'empty', false, { count: files.length });
   } catch (error) {

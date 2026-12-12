@@ -79,6 +79,9 @@ export async function checkSelection() {
       assert(install.hidden, 'Hide install after appinstalled');
     }
     const input = doc.getElementById('pdf');
+    const parserURL = new URL('../vendor/pdfjs/pdf.mjs', location.href).href;
+    assert(!input.disabled && !frame.contentWindow.performance.getEntriesByName(parserURL).length,
+      'The picker and install controls must work before the PDF engine loads');
     const selectFile = data => {
       const transfer = new DataTransfer();
       transfer.items.add(new File([data], 'test.pdf', { type: 'application/pdf' }));
