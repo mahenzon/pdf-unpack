@@ -1,83 +1,83 @@
 # PDF Unpack
 
-Extract embedded files from PDFs right in your browser. Private, offline-ready, and mobile-friendly.
+Save and share files embedded in a PDF. Everything runs on your device, including password handling and ZIP creation.
 
 **[Open PDF Unpack](https://mahenzon.github.io/pdf-unpack/)**
 
-![PDF Unpack interface](docs/screenshot.png)
+<p>
+  <img src="docs/screenshot.png" width="320" alt="Choose PDF on a phone">
+  <img src="docs/results.png" width="320" alt="Two extracted files with Download all, Open in and Download actions">
+</p>
 
 ## Use it
 
-1. Choose a PDF from your device or iCloud Drive. Extraction starts immediately.
-2. Use **Open in…** to choose an app from the system share menu, or **Download** to save an attachment.
-3. Use **Clear** to remove the current results from the app, or **Cancel** while processing.
+1. Tap **Choose PDF** or drop one PDF onto the page. Extraction starts immediately. For an email attachment, save the PDF to Files or Downloads first.
+2. Enter the document password if prompted. You can retry or cancel. If part of the PDF is unreadable, a warning appears alongside any recovered files.
+3. Choose **Download**, **Open in…** to use the system share sheet, or **Download all (ZIP)** for multiple files.
+4. Tap **Choose another PDF** to start again. **Clear** removes the current results from the app. **Cancel** stops a scan.
 
-The interface supports English and Russian. It starts in your browser's language (English for languages other than Russian); the language selector remembers your choice on this device when browser storage is available.
+**Open in…** appears when the browser supports sharing that file type. Android Chrome can still refuse some extensions such as `.saga`. If this happens, download the file and share it from Files or Downloads. Cancelling the share sheet lets you try again.
 
-A password dialog appears for encrypted PDFs. PDFs without attachments and damaged documents produce separate messages. Sharing depends on the browser and file type; downloading is the fallback.
+The app starts in Russian for Russian browser locales and English otherwise. The language selector remembers your choice when browser storage is available.
 
-The same **Open in…** action is used for all file extensions, without app-specific mappings. Chrome on Android blocks Web Share for some file extensions, including `.saga`, even when `canShare()` reports support. If sharing is refused, download the file and open or share it from Files or Downloads. PDF Unpack disables **Open in…** for that attachment after a browser permission denial; cancelling the share sheet still allows another attempt.
+## Install on your phone
 
-Recommended: **iOS/iPadOS 18 or later**, matching the bundled PDF.js legacy build's [browser support](https://github.com/mozilla/pdf.js/wiki/Frequently-Asked-Questions#which-browsersenvironments-are-supported). The app supplies the missing `Promise.withResolvers` API on older browsers in both the page and PDF worker. This addresses the startup failure on iPadOS 16.6.1; full device validation on that version is still pending.
+Open the HTTPS site in your browser and tap **Install app**. If the browser offers a native install prompt, confirm it. You can also use the browser menu.
 
-## Install on iPhone
+- **iPhone or iPad** — In Safari, tap **Share → Add to Home Screen**. Enable **Open as Web App** if offered, then tap **Add**.
+- **Android** — In Chrome, tap **⋮ → Add to Home screen → Install**. Some versions show **Install app** directly in the menu.
 
-Open the site in **Safari → Share → Add to Home Screen**. If offered, enable **Open as Web App**. Launch PDF Unpack from its icon while online and wait for **Ready to work offline**.
+Launch from the new icon once while online. Wait for **Ready offline**. For airplane mode, download the PDF from iCloud or other cloud storage first. If site data is cleared, open the installed app online again.
 
-From Mail, use **Share → Save to Files**, then select the PDF in PDF Unpack. Direct receipt of PDFs through the iPhone share sheet is not supported by this app.
-
-For offline use, the PDF itself must already be downloaded from iCloud. If the system or user clears site data, open the app online again to prepare its cache.
+The app opens PDFs through its picker. To use a document from another app, save it locally and select it here. Direct receipt through the phone's share menu is unsupported.
 
 ## Privacy and limits
 
-- PDFs, passwords, and attachments are processed in memory on your device. They are not uploaded or saved in an app history. Files you download or share remain wherever you save or send them.
-- The service worker caches app resources only. PDF.js is bundled locally; there are no CDNs, analytics, or external fonts.
-- PDF inputs are limited to 100 MB. Decompressed attachments and parsing can require more memory than the input size; large documents may exceed your device's available memory.
-- Extracts attachments from the standard `/Names/EmbeddedFiles` catalog and page file annotations. Files available only through `/AF`, without either of those entries, are not exposed by the PDF.js APIs used here.
-- Does not extract page text, page images, or external file links.
-- Repeated attachments with the same name and bytes are merged. Different files with the same name remain separate.
-- PDF scripts are not executed, and PDF pages and attachments are not rendered as HTML.
+- The app never uploads PDFs, passwords or attachments. It keeps no document history. Downloaded and shared files remain wherever you save or send them.
+- The service worker caches only app resources. PDF.js and icons ship with the app. There are no CDNs, analytics or remote fonts.
+- The PDF input limit is 100 MB (100 MiB). Parsing and expanded attachments can use more memory than the source PDF. Large documents may exceed the device's memory.
+- The extractor checks the standard `/Names/EmbeddedFiles` catalog and page file annotations. PDF.js does not expose files referenced only by `/AF` through these APIs. Page text, page images and external links are outside the scope of the extractor.
+- Duplicate references and identical files with the same name are merged. Different files with matching names get suffixes such as `report (2).csv`. Paths and unsafe filename characters are stripped or replaced.
+- ZIP downloads store the original bytes without recompression. Individual downloads remain available if a ZIP cannot be created. Extracted files and ZIPs have no extra password protection.
+- The app does not run PDF scripts or render attachments. Only open files from sources you trust.
 
 ## Develop and check
 
-No build step, npm installation, or application server is needed. Use any static HTTP server, for example:
+No build step or npm installation is required. Serve this directory with any static HTTP server that serves `.mjs` as JavaScript. For example, run the following from the project root.
 
 ```sh
 python3 -m http.server 8080 --bind 127.0.0.1
 ```
 
-Open `http://localhost:8080/`. Python is only an optional development server; nothing needs installing on the iPhone. Do not open `index.html` through `file://`: modules and the service worker require localhost HTTP or HTTPS.
+Open [the local app](http://localhost:8080/) on the same computer. Use a trusted HTTPS origin for phone installation. A plain HTTP LAN address cannot provide the service worker, and opening `index.html` through `file://` cannot run the app.
 
-Open `http://localhost:8080/tests/` and expect **PASS**. The dependency-free browser checks generate real PDFs and cover catalog and page attachments, duplicates, identical filenames, Cyrillic names, exact binary bytes, empty and damaged PDFs, filename sanitization, automatic extraction, clearing, and language switching/persistence.
+Run both browser checks and look for **PASS**.
 
-The checks also simulate successful, cancelled, and rejected sharing, preserving the original download. Open `http://localhost:8080/tests/?legacy` to check extraction with `Promise.withResolvers` removed from both the page and a real worker. This compatibility check does not emulate all of Safari 16.6.1.
+- [Full checks](http://localhost:8080/tests/) exercise real PDFs, catalog and page attachments, duplicate handling, exact binary contents, Cyrillic filenames, damaged documents, partial results, ZIP contents and password retries. They also cover selection, drop, cancellation, language changes, and simulated browser install and share events. The [encrypted test PDF](tests/locked.pdf) has password `test` and contains `readme.txt`.
+- [Legacy checks](http://localhost:8080/tests/?legacy) remove `Promise.withResolvers` in the page and a real worker to exercise the compatibility shim. This covers one startup issue on iPadOS 16.6.1. For the bundled PDF.js legacy build, [iOS/iPadOS 18 or later is recommended](https://github.com/mozilla/pdf.js/wiki/Frequently-Asked-Questions#which-browsersenvironments-are-supported).
 
-Before calling a release device-tested, check on a real iPhone:
+Before calling a release device-tested, verify on a physical iPhone and Android phone.
 
-- Safari and Home Screen launch, including the icon and app name.
-- Sharing to the intended apps, cancelling the share sheet, and downloading.
-- Correct/wrong PDF passwords and cancellation.
-- Repeated selection, large documents, and cancellation during processing.
-- Relaunching in airplane mode after caching; use an already-downloaded PDF.
-- Receiving an update after an online launch and closing all app windows.
-
-**v1.0.0: real-iPhone validation is pending and will be performed after publication.** Desktop browser checks do not replace it.
+- Install from Safari and Chrome. Check the icon, app name and standalone launch.
+- Try a local PDF, a cloud file, a wrong password, cancellation and repeated selection.
+- Download one file and a ZIP. Open the saved files and check their names and bytes. Share to the intended apps and cancel the share sheet.
+- After **Ready offline**, close the app and reopen in airplane mode. Extract a locally stored PDF.
+- Check an update with a document open, then close all app windows and relaunch.
 
 ## Publish and update
 
-This repository publishes from **`master`**, using **Settings → Pages → Deploy from a branch → master → /(root)**. Keep `.nojekyll`. All app URLs are relative so it works under `/pdf-unpack/`.
+The GitHub Pages configuration uses **Settings → Pages → Deploy from a branch → master → /(root)**. Keep `.nojekyll`. All runtime URLs are relative so the app also works under `/pdf-unpack/`.
 
-1. Make changes and update the cache version in `sw.js` whenever cached resources change.
-2. Run the browser checks, inspect the UI, and commit on `master`.
-3. Push `master`; GitHub Pages deploys the branch automatically.
-4. Verify the deployed site, then tag the tested commit and create a GitHub Release.
+1. Add any new runtime assets to `ASSETS` in `sw.js` and change the cache version whenever a cached file changes.
+2. Run the browser checks, inspect the interface and commit on `master`.
+3. Pushing `master` publishes through GitHub Pages. Verify the deployed site before tagging a release.
 
-A GitHub Release records a version; it is not the deployment trigger. An installed copy loads updates on an online visit. Close all its windows and reopen to activate the update without interrupting an open document. To roll back, restore the desired app files in a new commit and use a new cache version, then redeploy.
+An online visit downloads updates. Close all open windows and reopen the app to activate a waiting update. For a rollback, restore the desired app files in a new commit and use a new cache version.
 
-## License and dependency
+## Licenses
 
-Application code and icons: [MIT](LICENSE).
+- Application code, app icons and folder illustration — [MIT](LICENSE).
+- [Tabler Icons 3.57.0](https://github.com/tabler/tabler-icons/tree/v3.57.0), selected outline symbols — [MIT](vendor/tabler/LICENSE).
+- [PDF.js 6.3.289](https://registry.npmjs.org/pdfjs-dist/-/pdfjs-dist-6.3.289.tgz), legacy build — [Apache-2.0](vendor/pdfjs/LICENSE). The initial vendoring process verified SHA-512 against npm metadata.
 
-Bundled PDF.js **6.3.289**, legacy build: [Apache-2.0](vendor/pdfjs/LICENSE). Upstream package: [pdfjs-dist 6.3.289](https://registry.npmjs.org/pdfjs-dist/-/pdfjs-dist-6.3.289.tgz). The initial vendoring process verified SHA-512 against npm metadata.
-
-To update PDF.js, replace both `vendor/pdfjs/pdf.mjs` and `vendor/pdfjs/pdf.worker.mjs` with files from the same version, rerun checks, and update the service-worker cache version.
+To update PDF.js, replace both `vendor/pdfjs/pdf.mjs` and `vendor/pdfjs/pdf.worker.mjs` from the same version, rerun checks and update the service worker cache version.
