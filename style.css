@@ -264,3 +264,23 @@ dialog .primary { flex: 1; }
   }
   .row > svg.source { color: #ff9999; }
 }
+
+#install { color: var(--accent); font-size: .9rem; padding-inline: 14px; }
+#install-dialog .row { justify-content: space-between; }
+#install-dialog button { min-width: 44px; margin-right: -10px; }
+#install-dialog h3 { margin: 18px 0 0; font-size: 1rem; }
+#install-dialog p { margin-top: 5px; }
+#install-dialog .offline-help { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); font-size: .9375rem; }
+@media (max-width: 480px) {
+  #install { font-size: .875rem; padding-inline: 10px; }
+  #install svg { display: none; }
+}
+@media (max-width: 370px) {
+  .language svg:first-child { display: none; }
+  select { padding-left: 6px; }
+  .brand { font-size: 1rem; }
+  .tools { gap: 4px; }
+}
+@media (display-mode: standalone) {
+  #install { display: none; }
+}

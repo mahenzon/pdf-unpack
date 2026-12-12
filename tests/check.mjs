@@ -57,6 +57,27 @@ export async function checkSelection() {
     const changeLanguage = language => { select.value = language; select.dispatchEvent(new Event('change')); };
     changeLanguage('en');
     assert(doc.title === 'PDF Unpack', 'English page title');
+    const waitFor = async (condition, label) => {
+      const deadline = Date.now() + 10000;
+      while (!condition() && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 20));
+      assert(condition(), label);
+    };
+    const install = doc.getElementById('install');
+    if (!install.hidden) {
+      let prompted = 0;
+      const event = new Event('beforeinstallprompt', { cancelable: true });
+      event.prompt = async () => { prompted++; };
+      frame.contentWindow.dispatchEvent(event);
+      install.click();
+      assert(event.defaultPrevented && prompted === 1, 'Offer native install only after a click');
+      install.click();
+      const instructions = doc.getElementById('install-dialog');
+      assert(instructions.open && instructions.textContent.includes('Safari') && instructions.textContent.includes('Chrome'),
+        'Fall back to both mobile install instructions when the prompt is spent');
+      instructions.querySelector('button').click();
+      frame.contentWindow.dispatchEvent(new Event('appinstalled'));
+      assert(install.hidden, 'Hide install after appinstalled');
+    }
     const input = doc.getElementById('pdf');
     const selectFile = data => {
       const transfer = new DataTransfer();
@@ -69,8 +90,7 @@ export async function checkSelection() {
       if (!input.disabled) throw new Error('File selection must start extraction immediately');
       changeLanguage('ru');
       assert(doc.getElementById('status').textContent === 'Открываю PDF…' && input.disabled, 'Switch language during extraction');
-      const deadline = Date.now() + 10000;
-      while (input.disabled && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 20));
+      await waitFor(() => !input.disabled, 'Extraction timed out');
       const expected = empty ? 'В этом PDF нет вложенных файлов.' : 'Найдено вложений: 3';
       if (doc.getElementById('status').textContent !== expected || doc.querySelectorAll('.attachment').length !== (empty ? 0 : 3)) {
         throw new Error('Selection must automatically show attachments and replace previous results');
@@ -101,12 +121,21 @@ export async function checkSelection() {
     }
     doc.getElementById('clear').click();
     if (input.value || doc.getElementById('status').textContent) throw new Error('Clear must reset selection');
-    const waitFor = async (condition, label) => {
-      const deadline = Date.now() + 10000;
-      while (!condition() && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 20));
-      assert(condition(), label);
+    const drop = new DataTransfer();
+    const droppedPDF = new File([fixture()], 'drop.pdf', { type: 'application/pdf' });
+    drop.items.add(droppedPDF);
+    drop.items.add(droppedPDF);
+    const dropFiles = () => {
+      const event = new Event('drop', { cancelable: true });
+      Object.defineProperty(event, 'dataTransfer', { value: drop });
+      frame.contentWindow.dispatchEvent(event);
+      assert(event.defaultPrevented, 'Dropping files must not leave the app');
     };
-    selectFile(fixture());
+    dropFiles();
+    assert(doc.getElementById('drop-error').textContent && !input.disabled, 'Explain multiple-file drops');
+    drop.items.remove(1);
+    dropFiles();
+    assert(input.disabled && !doc.getElementById('drop-error').textContent, 'Drop begins extraction');
     doc.getElementById('clear').click();
     assert(!input.disabled && !doc.getElementById('intro').hidden, 'Cancel must restore the picker immediately');
     selectFile('');
@@ -150,7 +179,7 @@ export async function checkSelection() {
     assert(localStorage.getItem(languageKey) === 'ru', 'Remember explicit language');
     await new Promise(resolve => { frame.onload = resolve; frame.contentWindow.location.reload(); });
     assert(frame.contentDocument.documentElement.lang === 'ru' && frame.contentDocument.getElementById('language').value === 'ru', 'Restore language after reload');
-    return 'OK: language, selection, clear, sharing and fallback, password cancel, retry and unlock';
+    return 'OK: install actions, language, selection, drop, cancel, sharing, fallback and password retry';
   } finally {
     if (saved === null) localStorage.removeItem(languageKey);
     else localStorage.setItem(languageKey, saved);

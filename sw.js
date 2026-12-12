@@ -1,7 +1,7 @@
 const PREFIX = `pdf-attachments-${self.registration.scope}-`;
-const CACHE = `${PREFIX}v1.2.0`;
+const CACHE = `${PREFIX}v1.3.0`;
 const ASSETS = [
-  './', './index.html', './style.css', './app.js', './i18n.js', './extract.js', './manifest.webmanifest',
+  './', './index.html', './style.css', './app.js', './install.js', './i18n.js', './extract.js', './manifest.webmanifest',
   './compat.js', './pdf-worker.js',
   './vendor/pdfjs/pdf.mjs', './vendor/pdfjs/pdf.worker.mjs',
   './icons/unpack.svg', './vendor/tabler/icons.svg',
@@ -25,6 +25,8 @@ self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET' || !url.href.startsWith(self.registration.scope)) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    return await cache.match(event.request) || fetch(event.request);
+    // Bookmarks and launchers can add a query string to the app URL.
+    const response = await cache.match(event.request, { ignoreSearch: event.request.mode === 'navigate' });
+    return response || fetch(event.request);
   })());
 });

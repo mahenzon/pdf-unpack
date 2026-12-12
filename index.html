@@ -32,6 +32,10 @@
         </select>
         <svg aria-hidden="true" class="chevron"><use href="./vendor/tabler/icons.svg#chevron-down"/></svg>
       </div>
+      <button id="install" hidden>
+        <svg aria-hidden="true"><use href="./vendor/tabler/icons.svg#device-mobile-down"/></svg>
+        <span data-i18n='{"text":"install"}'>Install app</span>
+      </button>
     </div>
   </header>
 
@@ -95,7 +99,6 @@
           <p data-i18n='{"text":"scope"}'></p>
           <p data-i18n='{"text":"iphoneOpen"}'></p>
           <p data-i18n='{"text":"saveHelp"}'></p>
-          <p data-i18n='{"text":"iphoneInstall"}'></p>
         </div>
       </details>
     </footer>
@@ -123,6 +126,28 @@
       <p class="share-error" role="alert"></p>
     </li>
   </template>
+
+  <dialog id="install-dialog" aria-labelledby="install-title">
+    <form method="dialog">
+      <div class="row">
+        <h2 id="install-title" data-i18n='{"text":"installTitle"}'>Install PDF Unpack</h2>
+        <button class="quiet" aria-label="Close" data-i18n='{"aria-label":"close"}' autofocus>
+          <svg aria-hidden="true"><use href="./vendor/tabler/icons.svg#x"/></svg>
+        </button>
+      </div>
+      <div id="platforms">
+        <div>
+          <h3>iPhone &amp; iPad</h3>
+          <p data-i18n='{"text":"iphoneInstall"}'></p>
+        </div>
+        <div id="android">
+          <h3>Android</h3>
+          <p data-i18n='{"text":"androidInstall"}'></p>
+        </div>
+      </div>
+      <p class="offline-help" data-i18n='{"text":"offlineHelp"}'></p>
+    </form>
+  </dialog>
 
   <dialog id="password-dialog" aria-labelledby="password-title" aria-describedby="password-message">
     <form method="dialog">

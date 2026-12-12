@@ -1,7 +1,9 @@
 import { initLanguage, localize } from './i18n.js';
 import { openPDF, extractAttachments, PasswordResponses } from './extract.js';
+import { initInstall } from './install.js';
 
 initLanguage();
+initInstall();
 
 const $ = id => document.getElementById(id);
 const input = $('pdf'), clear = $('clear'), status = $('status');
@@ -176,21 +178,3 @@ window.addEventListener('drop', event => {
   if (files.length === 1) void extract(files[0]);
   else localize($('drop-error'), 'onePDF');
 });
-
-if ('serviceWorker' in navigator) {
-  const offlineFailed = () => {
-    localize($('offline'), 'offlineFailed');
-  };
-  navigator.serviceWorker.register('./sw.js').then(registration => {
-    const worker = registration.installing;
-    worker?.addEventListener('statechange', () => {
-      if (worker.state === 'redundant' && !registration.active) offlineFailed();
-    });
-    return navigator.serviceWorker.ready;
-  }).then(() => {
-    localize($('offline'), 'offlineReady');
-    $('availability').querySelector('svg').removeAttribute('hidden');
-  }).catch(offlineFailed);
-} else {
-  localize($('offline'), 'offlineUnsupported');
-}
