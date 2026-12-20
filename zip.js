@@ -5,11 +5,15 @@ const crcTable = Uint32Array.from({ length: 256 }, (_, value) => {
   return value;
 });
 
+function checkCancelled(signal) {
+  if (signal.aborted) throw signal.reason ?? new DOMException('ZIP creation cancelled', 'AbortError');
+}
+
 async function checksum(file, signal) {
   let crc = 0xffffffff;
   const chunkSize = 512 * 1024;
   for (let offset = 0; offset < file.size; offset += chunkSize) {
-    signal.throwIfAborted();
+    checkCancelled(signal);
     const bytes = new Uint8Array(await file.slice(offset, offset + chunkSize).arrayBuffer());
     for (let i = 0; i < bytes.length; i++) crc = (crc >>> 8) ^ crcTable[(crc ^ bytes[i]) & 255];
   }
@@ -50,7 +54,7 @@ export async function makeZip(files, signal) {
     directorySize += entry.byteLength + name.length;
   }
 
-  signal.throwIfAborted();
+  checkCancelled(signal);
   if (offset + directorySize + 22 >= 0xffffffff) throw new RangeError('Archive exceeds ZIP32 limits');
   const end = new DataView(new ArrayBuffer(22));
   end.setUint32(0, 0x06054b50, true);

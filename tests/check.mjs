@@ -40,15 +40,16 @@ export async function checkSelection() {
   localStorage.removeItem(languageKey);
   const frame = document.createElement('iframe');
   frame.hidden = true;
-  frame.src = '../';
+  frame.src = '../?launch=example#local';
   try {
     await new Promise(resolve => { frame.onload = resolve; document.body.append(frame); });
     const doc = frame.contentDocument;
-    let shareError = null, sharedFile;
+    let shareError = null, shared, copied;
     Object.defineProperties(frame.contentWindow.navigator, {
+      clipboard: { configurable: true, value: { writeText: async text => { copied = text; } } },
       canShare: { configurable: true, value: () => true },
-      share: { configurable: true, value: async ({ files }) => {
-        sharedFile = files[0];
+      share: { configurable: true, value: async data => {
+        shared = data;
         if (shareError) throw new DOMException('Test share failure', shareError);
       } },
     });
@@ -62,6 +63,26 @@ export async function checkSelection() {
       while (!condition() && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 20));
       assert(condition(), label);
     };
+    const appURL = 'https://mahenzon.github.io/pdf-unpack/';
+    const shareApp = doc.getElementById('share-app');
+    const appShareStatus = doc.getElementById('app-share-status');
+    const appLink = doc.getElementById('app-link');
+    const clickShareApp = async () => {
+      shared = copied = null;
+      shareApp.click();
+      await waitFor(() => !shareApp.disabled, 'Share app must allow retry');
+    };
+    await clickShareApp();
+    assert(shared?.url === appURL && Object.keys(shared).length === 1 && !copied,
+      'Share only the public URL, without launch parameters or local paths');
+    shareError = 'AbortError';
+    await clickShareApp();
+    assert(shared?.url === appURL && !copied && !appShareStatus.textContent && appLink.hidden,
+      'Cancelling app sharing must leave the clipboard alone');
+    shareError = 'NotAllowedError';
+    await clickShareApp();
+    assert(copied === appURL && appShareStatus.textContent === 'App link copied', 'Copy the link if sharing is denied');
+    shareError = null;
     const install = doc.getElementById('install');
     if (!install.hidden) {
       let prompted = 0;
@@ -95,6 +116,7 @@ export async function checkSelection() {
       assert(doc.getElementById('status').textContent === 'Открываю PDF…' && input.disabled, 'Switch language during extraction');
       await waitFor(() => !input.disabled, 'Extraction timed out');
       const expected = empty ? 'В этом PDF нет вложенных файлов.' : 'Вложения (3)';
+      assert(doc.getElementById('empty-hint').hidden === !empty, 'Only explain an empty result after a complete scan');
       if (doc.getElementById('status').textContent !== expected || doc.querySelectorAll('.attachment').length !== (empty ? 0 : 3)) {
         throw new Error('Selection must automatically show attachments and replace previous results');
       }
@@ -125,21 +147,37 @@ export async function checkSelection() {
         }
         assert(link.textContent.trim() === 'Download' && link.href === href, 'Switch preserves download URL');
         assert(link.getAttribute('aria-label') === 'Download same.txt', 'Translate accessible download label');
-        assert(doc.querySelector('.metadata').textContent === '17 B · TXT', 'Translate file size');
+        assert(doc.querySelector('.metadata').textContent === '17 B' &&
+          doc.querySelector('.attachment .file-icon').dataset.type === 'TXT', 'Separate file size and extension');
         const share = doc.querySelector('.share');
         assert([...doc.querySelectorAll('.share')].every(button => button.textContent.trim() === 'Open in…'), 'All file types must use Open in…');
         assert(share.getAttribute('aria-label') === 'Open in… (same.txt)', 'Accessible open label');
+        assert(share.title === 'Open in…' && link.title === 'Download', 'Localize compact action tooltips');
         const initialStatus = doc.getElementById('status').textContent;
+        await clickShareApp();
+        assert(shared?.url === appURL && Object.keys(shared).length === 1 && !copied &&
+          link.href === href && archive.href && doc.getElementById('status').textContent === initialStatus,
+          'App sharing must exclude the PDF and files and preserve extraction results');
         for (const error of [null, 'AbortError', 'DataError', 'NotAllowedError']) {
           shareError = error;
+          shared = null;
           share.click();
+          assert(shared?.files?.length === 1 && !shared.url && !shared.text, 'Share one file directly on click');
+          const [sharedFile] = shared.files;
           await new Promise(resolve => setTimeout(resolve, 0));
-          assert(sharedFile.name === 'same.txt' && await sharedFile.text() === 'first attachment\n', 'Share must receive the original file');
+          assert(sharedFile.name === 'same.txt' && sharedFile.type === 'text/plain' &&
+            await sharedFile.text() === 'first attachment\n', 'Share must receive the original file');
           assert(share.disabled === (error === 'NotAllowedError'), 'Browser denial must disable Share; cancellation/transient errors must allow retry');
           assert(link.href === href && !doc.getElementById('results').hidden, 'Share failure must preserve Download and extracted files');
           if (!error || error === 'AbortError') assert(doc.getElementById('status').textContent === initialStatus, 'Sharing or cancelling must not show an error');
           else assert(doc.querySelector('.share-error').textContent.includes('Download'), 'Share failure must explain the download fallback');
         }
+        shareError = null;
+        doc.querySelectorAll('.share')[2].click();
+        const [binary] = shared.files;
+        assert(binary instanceof frame.contentWindow.File && binary.name === 'данные.bin' &&
+          binary.type === 'application/octet-stream' && String(new Uint8Array(await binary.arrayBuffer())) === '0,255,1,128,10',
+          'Share the selected binary attachment with its original name and bytes');
       }
     }
     doc.getElementById('clear').click();
@@ -148,11 +186,17 @@ export async function checkSelection() {
     const droppedPDF = new File([fixture()], 'drop.pdf', { type: 'application/pdf' });
     drop.items.add(droppedPDF);
     drop.items.add(droppedPDF);
+    const picker = doc.getElementById('picker');
+    const drag = new Event('dragover', { cancelable: true });
+    Object.defineProperty(drag, 'dataTransfer', { value: drop });
+    frame.contentWindow.dispatchEvent(drag);
+    assert(drag.defaultPrevented && picker.classList.contains('dragging'), 'Highlight the PDF drop target');
     const dropFiles = () => {
       const event = new Event('drop', { cancelable: true });
       Object.defineProperty(event, 'dataTransfer', { value: drop });
       frame.contentWindow.dispatchEvent(event);
       assert(event.defaultPrevented, 'Dropping files must not leave the app');
+      assert(!picker.classList.contains('dragging'), 'Dropping must remove the highlight');
     };
     dropFiles();
     assert(doc.getElementById('drop-error').textContent && !input.disabled, 'Explain multiple-file drops');
@@ -172,7 +216,7 @@ export async function checkSelection() {
     });
     selectFile(fixture({ broken: true }));
     await waitFor(() => !input.disabled, 'Partial scan did not finish');
-    assert(doc.querySelectorAll('.download').length === 2 && doc.querySelector('.share').hidden &&
+    assert(doc.getElementById('empty-hint').hidden && doc.querySelectorAll('.download').length === 2 && doc.querySelector('.share').hidden &&
       doc.getElementById('status').classList.contains('error'), 'Show partial warning and downloads without sharing');
     assert(!input.value, 'Picker must allow same-file retry');
     // Generated with pypdf, one text attachment, document password "test".
@@ -200,10 +244,18 @@ export async function checkSelection() {
     assert(await (await fetch(doc.querySelector('.download').href)).text() === 'Unlocked!\n', 'Decrypted bytes');
     doc.getElementById('clear').click();
     changeLanguage('ru');
+    Object.defineProperty(frame.contentWindow.navigator, 'share', { configurable: true, value: undefined });
+    await clickShareApp();
+    assert(copied === appURL && appShareStatus.textContent === 'Ссылка на приложение скопирована',
+      'Provide localized copy feedback without Web Share');
+    Object.defineProperty(frame.contentWindow.navigator, 'clipboard', { configurable: true, value: undefined });
+    await clickShareApp();
+    assert(!appLink.hidden && appLink.readOnly && appLink.value === appURL &&
+      appShareStatus.textContent.includes('Скопируйте'), 'Show a selectable URL if clipboard access is unavailable');
     assert(localStorage.getItem(languageKey) === 'ru', 'Remember explicit language');
     await new Promise(resolve => { frame.onload = resolve; frame.contentWindow.location.reload(); });
     assert(frame.contentDocument.documentElement.lang === 'ru' && frame.contentDocument.getElementById('language').value === 'ru', 'Restore language after reload');
-    return 'OK: install actions, language, selection, drop, cancel, ZIP contents, sharing, fallback and password retry';
+    return 'OK: install actions, language, selection, drop, cancel, ZIP contents, file sharing, app link sharing, copy fallback and password retry';
   } finally {
     if (saved === null) localStorage.removeItem(languageKey);
     else localStorage.setItem(languageKey, saved);
@@ -234,6 +286,19 @@ export async function run({ workerSrc } = {}) {
   assert(files[2].name === 'данные.bin', 'Cyrillic filename changed');
   assert(String(new Uint8Array(await files[2].arrayBuffer())) === '0,255,1,128,10', 'Binary payload changed');
   log.push('OK: catalog + page attachments, duplicate references, same names, Cyrillic, exact binary bytes');
+  const { makeZip } = await import('../zip.js');
+  const controller = new AbortController();
+  // Early AbortSignal implementations only expose the aborted flag.
+  Object.defineProperties(controller.signal, {
+    throwIfAborted: { value: undefined },
+    reason: { value: undefined },
+  });
+  const archive = await makeZip(files, controller.signal);
+  assert(archive.size > 0 && archive.type === 'application/zip', 'ZIP creation on older browsers');
+  const pending = makeZip(files, controller.signal);
+  controller.abort();
+  assert(await pending.then(() => false, error => error.name === 'AbortError'), 'Cancel an in-progress ZIP');
+  log.push('OK: ZIP creation and cancellation without throwIfAborted');
   const identical = await read(fixture({ second: 'first attachment\n' }));
   assert(identical.files.length === 2, 'Merge equal bytes under different IDs');
   const different = await read(fixture({ second: 'FIRST attachment\n' }));

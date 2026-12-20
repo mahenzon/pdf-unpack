@@ -10,7 +10,11 @@
   import { run, checkSelection } from './check.mjs';
   try {
     const legacy = new URLSearchParams(location.search).has('legacy');
-    if (legacy) delete Promise.withResolvers;
+    if (legacy) {
+      delete Promise.withResolvers;
+      delete Promise.try;
+      delete URL.parse;
+    }
     const results = await run(legacy ? { workerSrc: new URL('./legacy-worker.mjs', location.href).href } : {});
     if (!legacy) results.push(await checkSelection());
     document.getElementById('result').textContent = results.join('\n') + '\nPASS';

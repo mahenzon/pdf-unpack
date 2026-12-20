@@ -11,6 +11,7 @@
   <meta name="description" content="Extract attached files from PDFs on your device." data-i18n='{"content":"description"}'>
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
   <title data-i18n='{"text": "title"}'>PDF Unpack</title>
+  <link rel="canonical" href="https://mahenzon.github.io/pdf-unpack/">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/icon-192.png">
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
@@ -40,14 +41,10 @@
   </header>
 
   <main>
-    <div id="intro">
-      <h1 data-i18n='{"text":"headline"}'>Extract PDF attachments</h1>
-      <p data-i18n='{"text":"intro"}'>Save and share files embedded in a PDF.</p>
-    </div>
     <section id="workspace" aria-label="Document" data-i18n='{"aria-label":"document"}'>
       <div id="selection" class="card" hidden>
         <div class="row">
-          <svg class="source" aria-hidden="true"><use href="./vendor/tabler/icons.svg#file-type-pdf"/></svg>
+          <span class="file-icon" data-type="PDF" aria-hidden="true"></span>
           <div class="info">
             <h1 id="file-name" dir="auto"></h1>
             <p id="file-size"></p>
@@ -66,62 +63,74 @@
       <section id="results" hidden aria-labelledby="status">
         <ul id="files" class="card"></ul>
       </section>
-      <label id="picker" class="card">
+      <p id="empty-hint" hidden data-i18n='{"text":"emptyHint"}'>Text and images on the pages are part of the PDF. Only attached files can be saved here.</p>
+      <div id="picker">
+        <div id="intro">
+          <img class="illustration" src="./icons/unpack.svg" alt="" width="300" height="180">
+          <h1 data-i18n='{"text":"headline"}'>Extract PDF attachments</h1>
+          <p>
+            <svg aria-hidden="true"><use href="./vendor/tabler/icons.svg#shield-check"/></svg>
+            <span data-i18n='{"text":"privacy"}'>Your PDF stays on this device</span>
+          </p>
+        </div>
         <input id="pdf" type="file" accept=".pdf,application/pdf" aria-labelledby="pick-label" aria-describedby="file-hint" disabled>
-        <img class="illustration" src="./icons/unpack.svg" alt="" width="300" height="180">
-        <span class="button primary">
+        <label for="pdf" class="button primary">
           <svg aria-hidden="true"><use href="./vendor/tabler/icons.svg#folder-open"/></svg>
           <span id="pick-label" data-i18n='{"text":"choosePDF"}'>Choose PDF</span>
-        </span>
+        </label>
         <span id="file-hint">
           <span class="desktop" data-i18n='{"text":"drop"}'>or drag and drop here</span>
           <span data-i18n='{"text":"fileHint"}'>Up to 100 MB</span>
         </span>
-      </label>
+      </div>
       <p id="drop-error" role="alert"></p>
       <noscript>Enable JavaScript to extract attachments. / Для извлечения вложений включите JavaScript в браузере.</noscript>
     </section>
 
     <footer>
-      <div class="assurances">
-        <span>
-          <svg aria-hidden="true"><use href="./vendor/tabler/icons.svg#shield-check"/></svg>
-          <span data-i18n='{"text":"privacy"}'>Files stay on your device</span>
-        </span>
-        <span id="availability">
-          <svg hidden aria-hidden="true"><use href="./vendor/tabler/icons.svg#circle-check"/></svg>
-          <span id="offline" role="status" data-i18n='{"text":"offlinePreparing"}'>Preparing offline access…</span>
-        </span>
+      <span id="availability">
+        <svg hidden aria-hidden="true"><use href="./vendor/tabler/icons.svg#circle-check"/></svg>
+        <span id="offline" role="status" data-i18n='{"text":"offlinePreparing"}'>Preparing offline access…</span>
+      </span>
+      <div class="footer-actions">
+        <details>
+          <summary>
+            <svg aria-hidden="true"><use href="./vendor/tabler/icons.svg#help-circle"/></svg>
+            <span data-i18n='{"text":"help"}'>How it works</span>
+            <svg class="chevron" aria-hidden="true"><use href="./vendor/tabler/icons.svg#chevron-down"/></svg>
+          </summary>
+          <div class="card help">
+            <p data-i18n='{"text":"scope"}'></p>
+            <p data-i18n='{"text":"iphoneOpen"}'></p>
+            <p data-i18n='{"text":"saveHelp"}'></p>
+          </div>
+        </details>
+        <button id="share-app" class="quiet" type="button">
+          <svg aria-hidden="true"><use href="./vendor/tabler/icons.svg#share-2"/></svg>
+          <span data-i18n='{"text":"shareApp"}'>Share app</span>
+        </button>
       </div>
-      <details>
-        <summary>
-          <svg aria-hidden="true"><use href="./vendor/tabler/icons.svg#help-circle"/></svg>
-          <span data-i18n='{"text":"help"}'>How it works</span>
-          <svg class="chevron" aria-hidden="true"><use href="./vendor/tabler/icons.svg#chevron-down"/></svg>
-        </summary>
-        <div class="card help">
-          <p data-i18n='{"text":"scope"}'></p>
-          <p data-i18n='{"text":"iphoneOpen"}'></p>
-          <p data-i18n='{"text":"saveHelp"}'></p>
-        </div>
-      </details>
+      <p id="app-share-status" role="status"></p>
+      <input id="app-link" readonly hidden aria-label="App link" data-i18n='{"aria-label":"appLink"}'>
     </footer>
   </main>
 
   <template id="attachment">
     <li class="attachment">
       <div class="row">
-        <svg aria-hidden="true"><use href="./vendor/tabler/icons.svg#file-text"/></svg>
+        <span class="file-icon" aria-hidden="true">
+          <svg><use href="./vendor/tabler/icons.svg#file-text"/></svg>
+        </span>
         <div class="info">
           <h2 class="filename" dir="auto"></h2>
           <p class="metadata"></p>
         </div>
         <div class="actions">
-          <button class="share">
+          <button class="share" data-i18n='{"title":"share"}'>
             <svg aria-hidden="true"><use href="./vendor/tabler/icons.svg#share-2"/></svg>
             <span data-i18n='{"text":"share"}'></span>
           </button>
-          <a class="download button">
+          <a class="download button" data-i18n='{"title":"download"}'>
             <svg aria-hidden="true"><use href="./vendor/tabler/icons.svg#download"/></svg>
             <span data-i18n='{"text":"download"}'></span>
           </a>

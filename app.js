@@ -26,6 +26,7 @@ function clearResults() {
   for (const link of $('files').querySelectorAll('a')) URL.revokeObjectURL(link.href);
   $('files').replaceChildren();
   $('results').hidden = true;
+  $('empty-hint').hidden = true;
   localize($('drop-error'), 'blank');
 }
 
@@ -54,6 +55,47 @@ function reset() {
   setBusy(false);
   input.focus();
 }
+
+const shareApp = $('share-app');
+const appLink = $('app-link');
+const appShareStatus = $('app-share-status');
+let copiedTimer;
+
+async function shareAppLink() {
+  // Share the public URL even from a local preview or a launch URL with parameters.
+  const url = document.querySelector('link[rel="canonical"]').href;
+  clearTimeout(copiedTimer);
+  appLink.hidden = true;
+  localize(appShareStatus, 'blank');
+  try {
+    if (navigator.share && navigator.canShare?.({ url }) !== false) {
+      await navigator.share({ url });
+      return;
+    }
+  } catch (error) {
+    if (error.name === 'AbortError') return;
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    localize(appShareStatus, 'linkCopied');
+    copiedTimer = setTimeout(() => localize(appShareStatus, 'blank'), 3000);
+  } catch {
+    localize(appShareStatus, 'copyLink');
+    appLink.value = url;
+    appLink.hidden = false;
+    appLink.focus();
+    appLink.select();
+  }
+}
+
+shareApp.addEventListener('click', async () => {
+  shareApp.disabled = true;
+  try {
+    await shareAppLink();
+  } finally {
+    shareApp.disabled = false;
+  }
+});
 
 function canShare(file) {
   try {
@@ -85,7 +127,9 @@ function showFiles(files) {
     const item = $('attachment').content.firstElementChild.cloneNode(true);
     item.querySelector('.filename').textContent = file.name;
     const type = file.name.includes('.') ? file.name.split('.').pop().toUpperCase() : '';
-    localize(item.querySelector('.metadata'), 'fileMeta', { bytes: file.size, type });
+    const shortType = /^[A-Z0-9]{1,4}$/.test(type);
+    if (shortType) item.querySelector('.file-icon').dataset.type = type;
+    localize(item.querySelector('.metadata'), shortType ? 'size' : 'fileMeta', { bytes: file.size, type });
     const download = item.querySelector('.download');
     download.download = file.name;
     download.href = URL.createObjectURL(file);
@@ -165,6 +209,7 @@ async function extract(file) {
     });
     if (run !== generation) return;
     showFiles(files);
+    $('empty-hint').hidden = incomplete || files.length !== 0;
     if (files.length > 1) void prepareArchive(files, safeName(file.name.replace(/\.pdf$/i, '')) + '.zip');
     if (incomplete) message(files.length ? 'partial' : 'attachmentUnreadable', true, { count: files.length });
     else message(files.length ? 'found' : 'empty', false, { count: files.length });

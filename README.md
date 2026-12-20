@@ -6,17 +6,19 @@ Save and share files embedded in a PDF. Everything runs on your device, includin
 
 <p>
   <img src="docs/screenshot.png" width="320" alt="Choose PDF on a phone">
-  <img src="docs/results.png" width="320" alt="Two extracted files with Download all, Open in and Download actions">
+  <img src="docs/results.png" width="320" alt="Three attachments with file types, sharing, individual downloads and a ZIP download">
 </p>
 
 ## Use it
 
 1. Tap **Choose PDF** or drop one PDF onto the page. Extraction starts immediately. For an email attachment, save the PDF to Files or Downloads first.
 2. Enter the document password if prompted. You can retry or cancel. If part of the PDF is unreadable, a warning appears alongside any recovered files.
-3. Choose **Download**, **Open in…** to use the system share sheet, or **Download all (ZIP)** for multiple files.
+3. Use **Download** (down arrow) to save a file or **Open in…** (up arrow) to share it with another app. On small screens with multiple attachments, each row shows icons. **Download all (ZIP)** saves the entire list.
 4. Tap **Choose another PDF** to start again. **Clear** removes the current results from the app. **Cancel** stops a scan.
 
 **Open in…** appears when the browser supports sharing that file type. Android Chrome can still refuse some extensions such as `.saga`. If this happens, download the file and share it from Files or Downloads. Cancelling the share sheet lets you try again.
+
+**Share app** in the footer shares only the [public PDF Unpack link](https://mahenzon.github.io/pdf-unpack/). It never includes the open PDF or its attachments. If sharing is unavailable, the app copies the link or shows it for manual copying.
 
 The app starts in Russian for Russian browser locales and English otherwise. The language selector remembers your choice when browser storage is available.
 
@@ -54,7 +56,7 @@ Open [the local app](http://localhost:8080/) on the same computer. Use a trusted
 Run both browser checks and look for **PASS**.
 
 - [Full checks](http://localhost:8080/tests/) exercise real PDFs, catalog and page attachments, duplicate handling, exact binary contents, Cyrillic filenames, damaged documents, partial results, ZIP contents and password retries. They also cover selection, drop, cancellation, language changes, and simulated browser install and share events. The [encrypted test PDF](tests/locked.pdf) has password `test` and contains `readme.txt`.
-- [Legacy checks](http://localhost:8080/tests/?legacy) remove `Promise.withResolvers` in the page and a real worker to exercise the compatibility shim. This covers one startup issue on iPadOS 16.6.1. For the bundled PDF.js legacy build, [iOS/iPadOS 18 or later is recommended](https://github.com/mozilla/pdf.js/wiki/Frequently-Asked-Questions#which-browsersenvironments-are-supported).
+- [Legacy checks](http://localhost:8080/tests/?legacy) remove `Promise.withResolvers`, `Promise.try` and `URL.parse` in the page and worker. This exercises the workaround for the iPadOS 16.6.1 startup issue and PDF.js fallbacks. Both suites check ZIP creation and cancellation without `AbortSignal.throwIfAborted` or `reason`. For the bundled PDF.js legacy build, [iOS/iPadOS 18 or later is recommended](https://github.com/mozilla/pdf.js/wiki/Frequently-Asked-Questions#which-browsersenvironments-are-supported).
 
 Before calling a release device-tested, verify on a physical iPhone and Android phone.
 
