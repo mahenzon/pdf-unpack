@@ -271,6 +271,23 @@ export async function run({ workerSrc } = {}) {
   }
   const log = [];
   const assert = (condition, text) => { if (!condition) throw new Error(text); };
+  const { initOffline } = await import('../install.js');
+  const { t } = await import('../i18n.js');
+  for (const [browser, expected] of [
+    [{}, 'offlineUnsupported'],
+    [{ get serviceWorker() { throw new DOMException('Site data blocked', 'SecurityError'); } }, 'offlineFailed'],
+    [{ serviceWorker: { register: async () => { throw new Error('Registration denied'); } } }, 'offlineFailed'],
+    [{ serviceWorker: { register: async () => ({}), ready: Promise.resolve() } }, 'offlineReady'],
+  ]) {
+    const availability = document.createElement('span');
+    availability.innerHTML = '<svg hidden></svg><span id="offline"></span>';
+    await initOffline(availability, browser);
+    assert(availability.textContent === t(expected) &&
+      availability.querySelector('svg').hasAttribute('hidden') === (expected !== 'offlineReady'),
+      `Unexpected offline status, expected ${expected}`);
+  }
+  log.push('OK: offline readiness, unsupported and blocked service workers');
+
   async function read(data) {
     const task = openPDF(data);
     try { return await extractAttachments(await task.promise); }

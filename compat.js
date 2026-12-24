@@ -10,3 +10,14 @@ if (typeof Promise.withResolvers !== 'function') {
     },
   });
 }
+
+// Both PDF.js and the attachment MIME lookup use this on older Chromium.
+if (typeof Object.hasOwn !== 'function') {
+  Object.defineProperty(Object, 'hasOwn', {
+    configurable: true,
+    writable: true,
+    value: function hasOwn(object, key) {
+      return Object.prototype.hasOwnProperty.call(object, key);
+    },
+  });
+}

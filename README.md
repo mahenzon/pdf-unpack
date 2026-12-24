@@ -33,6 +33,14 @@ Launch from the new icon once while online. Wait for **Ready offline**. For airp
 
 The app opens PDFs through its picker. To use a document from another app, save it locally and select it here. Direct receipt through the phone's share menu is unsupported.
 
+## Browser compatibility
+
+Use an up-to-date browser when possible. [PDF.js lists Safari 18+ and Chrome 125+ for its legacy build](https://github.com/mozilla/pdf.js/wiki/Frequently-Asked-Questions#which-browsersenvironments-are-supported). PDF Unpack also supports older browsers on a best-effort basis.
+
+Both browser suites passed in Playwright on WebKit (15.4, 16.4, 27.2) and Chromium (92, 93, 96, 160). These are desktop engine checks. Phone installation, system sharing and file handling still need testing on physical devices.
+
+If the browser blocks site data, you can still extract and download attachments while the app is open. Offline launches and saved language preferences depend on browser storage.
+
 ## Privacy and limits
 
 - The app never uploads PDFs, passwords or attachments. It keeps no document history. Downloaded and shared files remain wherever you save or send them.
@@ -56,14 +64,16 @@ Open [the local app](http://localhost:8080/) on the same computer. Use a trusted
 Run both browser checks and look for **PASS**.
 
 - [Full checks](http://localhost:8080/tests/) exercise real PDFs, catalog and page attachments, duplicate handling, exact binary contents, Cyrillic filenames, damaged documents, partial results, ZIP contents and password retries. They also cover selection, drop, cancellation, language changes, and simulated browser install and share events. The [encrypted test PDF](tests/locked.pdf) has password `test` and contains `readme.txt`.
-- [Legacy checks](http://localhost:8080/tests/?legacy) remove `Promise.withResolvers`, `Promise.try` and `URL.parse` in the page and worker. This exercises the workaround for the iPadOS 16.6.1 startup issue and PDF.js fallbacks. Both suites check ZIP creation and cancellation without `AbortSignal.throwIfAborted` or `reason`. For the bundled PDF.js legacy build, [iOS/iPadOS 18 or later is recommended](https://github.com/mozilla/pdf.js/wiki/Frequently-Asked-Questions#which-browsersenvironments-are-supported).
+- [Legacy checks](http://localhost:8080/tests/?legacy) remove `Object.hasOwn`, `Promise.withResolvers`, `Promise.try` and `URL.parse` in the page and worker. This exercises the workaround for the iPadOS 16.6.1 startup issue and PDF.js fallbacks. Both suites check blocked or unavailable service workers and ZIP creation and cancellation without `AbortSignal.throwIfAborted` or `reason`.
+
+Run `python3 tools/prepare-pdfjs.py --check` to verify the compatibility changes in both PDF.js files. Removing APIs in a modern browser cannot reproduce syntax errors in an older engine. When updating PDF.js, also run the full checks in an older browser.
 
 Before calling a release device-tested, verify on a physical iPhone and Android phone.
 
 - Install from Safari and Chrome. Check the icon, app name and standalone launch.
 - Try a local PDF, a cloud file, a wrong password, cancellation and repeated selection.
 - Download one file and a ZIP. Open the saved files and check their names and bytes. Share to the intended apps and cancel the share sheet.
-- After **Ready offline**, close the app and reopen in airplane mode. Extract a locally stored PDF.
+- After **Ready offline**, close the app and reopen in airplane mode. Extract a locally stored PDF with multiple attachments. Check that the download icons are visible and the files and ZIP can be saved.
 - Check an update with a document open, then close all app windows and relaunch.
 
 ## Publish and update
@@ -82,4 +92,8 @@ An online visit downloads updates. Close all open windows and reopen the app to 
 - [Tabler Icons 3.57.0](https://github.com/tabler/tabler-icons/tree/v3.57.0), selected outline symbols — [MIT](vendor/tabler/LICENSE).
 - [PDF.js 6.3.289](https://registry.npmjs.org/pdfjs-dist/-/pdfjs-dist-6.3.289.tgz), legacy build — [Apache-2.0](vendor/pdfjs/LICENSE). The initial vendoring process verified SHA-512 against npm metadata.
 
-To update PDF.js, replace both `vendor/pdfjs/pdf.mjs` and `vendor/pdfjs/pdf.worker.mjs` from the same version, rerun checks and update the service worker cache version.
+## Updating PDF.js
+
+Replace both `vendor/pdfjs/pdf.mjs` and `vendor/pdfjs/pdf.worker.mjs` from the same legacy build. Run `python3 tools/prepare-pdfjs.py` after replacing the files or editing `compat.js`. Then rerun the checks and bump the service worker cache version.
+
+The script rewrites the two class static initialization blocks as private static field initializers so older engines can parse them. It also bundles `compat.js` into the worker. WebKit 15.4 can bypass the offline cache for worker imports and external SVG symbols, so the worker and the icons in `index.html` are self-contained. If the script reports an unexpected layout, review the new PDF.js code and update the matching rules before shipping.

@@ -4,7 +4,6 @@ export function initInstall() {
   const button = document.getElementById('install');
   const dialog = document.getElementById('install-dialog');
   const standalone = matchMedia('(display-mode: standalone)');
-  const offline = document.getElementById('offline');
   let prompt;
 
   if (/Android/i.test(navigator.userAgent)) {
@@ -35,19 +34,28 @@ export function initInstall() {
     });
   }
 
-  if (!('serviceWorker' in navigator)) {
-    localize(offline, 'offlineUnsupported');
-    return;
-  }
+  void initOffline(document.getElementById('availability'), navigator);
+}
+
+export async function initOffline(availability, browser) {
+  const offline = availability.querySelector('#offline');
   const offlineFailed = () => localize(offline, 'offlineFailed');
-  navigator.serviceWorker.register('./sw.js').then(registration => {
+  try {
+    // Blocking site data can make the getter itself throw before register() runs.
+    const serviceWorker = browser.serviceWorker;
+    if (!serviceWorker) {
+      localize(offline, 'offlineUnsupported');
+      return;
+    }
+    const registration = await serviceWorker.register('./sw.js');
     const worker = registration.installing;
     worker?.addEventListener('statechange', () => {
       if (worker.state === 'redundant' && !registration.active) offlineFailed();
     });
-    return navigator.serviceWorker.ready;
-  }).then(() => {
+    await serviceWorker.ready;
     localize(offline, 'offlineReady');
-    document.querySelector('#availability svg').removeAttribute('hidden');
-  }).catch(offlineFailed);
+    availability.querySelector('svg').removeAttribute('hidden');
+  } catch {
+    offlineFailed();
+  }
 }

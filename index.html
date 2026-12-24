@@ -26,15 +26,15 @@
     </div>
     <div class="tools">
       <div class="language">
-        <svg aria-hidden="true"><use href="./vendor/tabler/icons.svg#world"/></svg>
+        <svg aria-hidden="true"><use href="#icon-world"/></svg>
         <select id="language" aria-label="Language" data-i18n='{"aria-label":"language"}'>
           <option value="en" lang="en">EN</option>
           <option value="ru" lang="ru">RU</option>
         </select>
-        <svg aria-hidden="true" class="chevron"><use href="./vendor/tabler/icons.svg#chevron-down"/></svg>
+        <svg aria-hidden="true" class="chevron"><use href="#icon-chevron-down"/></svg>
       </div>
       <button id="install" hidden>
-        <svg aria-hidden="true"><use href="./vendor/tabler/icons.svg#device-mobile-down"/></svg>
+        <svg aria-hidden="true"><use href="#icon-device-mobile-down"/></svg>
         <span data-i18n='{"text":"install"}'>Install app</span>
       </button>
     </div>
@@ -56,7 +56,7 @@
       <div class="summary">
         <p id="status" role="status" aria-live="polite"></p>
         <a id="archive" class="button primary" hidden>
-          <svg aria-hidden="true"><use href="./vendor/tabler/icons.svg#file-zip"/></svg>
+          <svg aria-hidden="true"><use href="#icon-file-zip"/></svg>
           <span data-i18n='{"text":"downloadAll"}'>Download all (ZIP)</span>
         </a>
       </div>
@@ -69,13 +69,13 @@
           <img class="illustration" src="./icons/unpack.svg" alt="" width="300" height="180">
           <h1 data-i18n='{"text":"headline"}'>Extract PDF attachments</h1>
           <p>
-            <svg aria-hidden="true"><use href="./vendor/tabler/icons.svg#shield-check"/></svg>
+            <svg aria-hidden="true"><use href="#icon-shield-check"/></svg>
             <span data-i18n='{"text":"privacy"}'>Your PDF stays on this device</span>
           </p>
         </div>
         <input id="pdf" type="file" accept=".pdf,application/pdf" aria-labelledby="pick-label" aria-describedby="file-hint" disabled>
         <label for="pdf" class="button primary">
-          <svg aria-hidden="true"><use href="./vendor/tabler/icons.svg#folder-open"/></svg>
+          <svg aria-hidden="true"><use href="#icon-folder-open"/></svg>
           <span id="pick-label" data-i18n='{"text":"choosePDF"}'>Choose PDF</span>
         </label>
         <span id="file-hint">
@@ -89,15 +89,15 @@
 
     <footer>
       <span id="availability">
-        <svg hidden aria-hidden="true"><use href="./vendor/tabler/icons.svg#circle-check"/></svg>
+        <svg hidden aria-hidden="true"><use href="#icon-circle-check"/></svg>
         <span id="offline" role="status" data-i18n='{"text":"offlinePreparing"}'>Preparing offline access…</span>
       </span>
       <div class="footer-actions">
         <details>
           <summary>
-            <svg aria-hidden="true"><use href="./vendor/tabler/icons.svg#help-circle"/></svg>
+            <svg aria-hidden="true"><use href="#icon-help-circle"/></svg>
             <span data-i18n='{"text":"help"}'>How it works</span>
-            <svg class="chevron" aria-hidden="true"><use href="./vendor/tabler/icons.svg#chevron-down"/></svg>
+            <svg class="chevron" aria-hidden="true"><use href="#icon-chevron-down"/></svg>
           </summary>
           <div class="card help">
             <p data-i18n='{"text":"scope"}'></p>
@@ -106,7 +106,7 @@
           </div>
         </details>
         <button id="share-app" class="quiet" type="button">
-          <svg aria-hidden="true"><use href="./vendor/tabler/icons.svg#share-2"/></svg>
+          <svg aria-hidden="true"><use href="#icon-share-2"/></svg>
           <span data-i18n='{"text":"shareApp"}'>Share app</span>
         </button>
       </div>
@@ -119,7 +119,7 @@
     <li class="attachment">
       <div class="row">
         <span class="file-icon" aria-hidden="true">
-          <svg><use href="./vendor/tabler/icons.svg#file-text"/></svg>
+          <svg><use href="#icon-file-text"/></svg>
         </span>
         <div class="info">
           <h2 class="filename" dir="auto"></h2>
@@ -127,11 +127,11 @@
         </div>
         <div class="actions">
           <button class="share" data-i18n='{"title":"share"}'>
-            <svg aria-hidden="true"><use href="./vendor/tabler/icons.svg#share-2"/></svg>
+            <svg aria-hidden="true"><use href="#icon-share-2"/></svg>
             <span data-i18n='{"text":"share"}'></span>
           </button>
           <a class="download button" data-i18n='{"title":"download"}'>
-            <svg aria-hidden="true"><use href="./vendor/tabler/icons.svg#download"/></svg>
+            <svg aria-hidden="true"><use href="#icon-download"/></svg>
             <span data-i18n='{"text":"download"}'></span>
           </a>
         </div>
@@ -145,7 +145,7 @@
       <div class="row">
         <h2 id="install-title" data-i18n='{"text":"installTitle"}'>Install PDF Unpack</h2>
         <button class="quiet" aria-label="Close" data-i18n='{"aria-label":"close"}' autofocus>
-          <svg aria-hidden="true"><use href="./vendor/tabler/icons.svg#x"/></svg>
+          <svg aria-hidden="true"><use href="#icon-x"/></svg>
         </button>
       </div>
       <div id="platforms">
@@ -174,5 +174,73 @@
       </div>
     </form>
   </dialog>
+
+  <!-- Inline for offline use in older WebKit. Tabler Icons 3.57.0, MIT, vendor/tabler/LICENSE. -->
+  <svg hidden aria-hidden="true">
+    <symbol id="icon-world" viewBox="0 0 24 24">
+      <path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" />
+      <path d="M3.6 9h16.8" />
+      <path d="M3.6 15h16.8" />
+      <path d="M11.5 3a17 17 0 0 0 0 18" />
+      <path d="M12.5 3a17 17 0 0 1 0 18" />
+    </symbol>
+    <symbol id="icon-chevron-down" viewBox="0 0 24 24">
+      <path d="M6 9l6 6l6 -6" />
+    </symbol>
+    <symbol id="icon-device-mobile-down" viewBox="0 0 24 24">
+      <path d="M12.5 21h-4.5a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v7" />
+      <path d="M11 4h2" />
+      <path d="M12 17v.01" />
+      <path d="M19 16v6" />
+      <path d="M22 19l-3 3l-3 -3" />
+    </symbol>
+    <symbol id="icon-folder-open" viewBox="0 0 24 24">
+      <path d="M5 19l2.757 -7.351a1 1 0 0 1 .936 -.649h12.307a1 1 0 0 1 .986 1.164l-.996 5.211a2 2 0 0 1 -1.964 1.625h-14.026a2 2 0 0 1 -2 -2v-11a2 2 0 0 1 2 -2h4l3 3h7a2 2 0 0 1 2 2v2" />
+    </symbol>
+    <symbol id="icon-shield-check" viewBox="0 0 24 24">
+      <path d="M11.46 20.846a12 12 0 0 1 -7.96 -14.846a12 12 0 0 0 8.5 -3a12 12 0 0 0 8.5 3a12 12 0 0 1 -.09 7.06" />
+      <path d="M15 19l2 2l4 -4" />
+    </symbol>
+    <symbol id="icon-circle-check" viewBox="0 0 24 24">
+      <path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0" />
+      <path d="M9 12l2 2l4 -4" />
+    </symbol>
+    <symbol id="icon-download" viewBox="0 0 24 24">
+      <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2" />
+      <path d="M7 11l5 5l5 -5" />
+      <path d="M12 4l0 12" />
+    </symbol>
+    <symbol id="icon-file-text" viewBox="0 0 24 24">
+      <path d="M14 3v4a1 1 0 0 0 1 1h4" />
+      <path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2" />
+      <path d="M9 9l1 0" />
+      <path d="M9 13l6 0" />
+      <path d="M9 17l6 0" />
+    </symbol>
+    <symbol id="icon-share-2" viewBox="0 0 24 24">
+      <path d="M8 9h-1a2 2 0 0 0 -2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-8a2 2 0 0 0 -2 -2h-1" />
+      <path d="M12 14v-11" />
+      <path d="M9 6l3 -3l3 3" />
+    </symbol>
+    <symbol id="icon-x" viewBox="0 0 24 24">
+      <path d="M18 6l-12 12" />
+      <path d="M6 6l12 12" />
+    </symbol>
+    <symbol id="icon-help-circle" viewBox="0 0 24 24">
+      <path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" />
+      <path d="M12 16v.01" />
+      <path d="M12 13a2 2 0 0 0 .914 -3.782a1.98 1.98 0 0 0 -2.414 .483" />
+    </symbol>
+    <symbol id="icon-file-zip" viewBox="0 0 24 24">
+      <path d="M6 20.735a2 2 0 0 1 -1 -1.735v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2h-1" />
+      <path d="M11 17a2 2 0 0 1 2 2v2a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1v-2a2 2 0 0 1 2 -2" />
+      <path d="M11 5l-1 0" />
+      <path d="M13 7l-1 0" />
+      <path d="M11 9l-1 0" />
+      <path d="M13 11l-1 0" />
+      <path d="M11 13l-1 0" />
+      <path d="M13 15l-1 0" />
+    </symbol>
+  </svg>
 </body>
 </html>

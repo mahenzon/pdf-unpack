@@ -11,6 +11,7 @@
   try {
     const legacy = new URLSearchParams(location.search).has('legacy');
     if (legacy) {
+      delete Object.hasOwn;
       delete Promise.withResolvers;
       delete Promise.try;
       delete URL.parse;
@@ -20,7 +21,7 @@
     document.getElementById('result').textContent = results.join('\n') + '\nPASS';
     document.title = 'PASS';
   } catch (error) {
-    document.getElementById('result').textContent = error.stack;
+    document.getElementById('result').textContent = error.stack?.includes(error.message) ? error.stack : [error, error.stack].join('\n');
     document.title = 'FAIL';
   }
 </script>

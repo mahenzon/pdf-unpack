@@ -1,10 +1,9 @@
 const PREFIX = `pdf-attachments-${self.registration.scope}-`;
-const CACHE = `${PREFIX}v1.5.1`;
+const CACHE = `${PREFIX}v1.5.2`;
 const ASSETS = [
   './', './index.html', './style.css', './app.js', './install.js', './i18n.js', './extract.js', './zip.js', './manifest.webmanifest',
-  './compat.js', './pdf-worker.js',
-  './vendor/pdfjs/pdf.mjs', './vendor/pdfjs/pdf.worker.mjs',
-  './icons/unpack.svg', './vendor/tabler/icons.svg',
+  './compat.js', './vendor/pdfjs/pdf.mjs', './vendor/pdfjs/pdf.worker.mjs',
+  './icons/unpack.svg',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
 ];
 
