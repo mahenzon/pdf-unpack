@@ -37,6 +37,22 @@ export function initInstall() {
   void initOffline(document.getElementById('availability'), navigator);
 }
 
+async function checkOffline(worker) {
+  const { port1, port2 } = new MessageChannel();
+  let timeout;
+  try {
+    return await new Promise(resolve => {
+      // An older worker may still be active while an update waits for open tabs.
+      timeout = setTimeout(() => resolve(false), 30000);
+      port1.onmessage = event => resolve(event.data === true);
+      worker.postMessage('check-offline', [port2]);
+    });
+  } finally {
+    clearTimeout(timeout);
+    port1.close();
+  }
+}
+
 export async function initOffline(availability, browser) {
   const offline = availability.querySelector('#offline');
   const offlineFailed = () => localize(offline, 'offlineFailed');
@@ -52,7 +68,8 @@ export async function initOffline(availability, browser) {
     worker?.addEventListener('statechange', () => {
       if (worker.state === 'redundant' && !registration.active) offlineFailed();
     });
-    await serviceWorker.ready;
+    const { active } = await serviceWorker.ready;
+    if (!await checkOffline(active)) return offlineFailed();
     localize(offline, 'offlineReady');
     availability.querySelector('svg').removeAttribute('hidden');
   } catch {

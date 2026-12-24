@@ -29,7 +29,9 @@ Open the HTTPS site in your browser and tap **Install app**. If the browser offe
 - **iPhone or iPad** — In Safari, tap **Share → Add to Home Screen**. Enable **Open as Web App** if offered, then tap **Add**.
 - **Android** — In Chrome, tap **⋮ → Add to Home screen → Install**. Some versions show **Install app** directly in the menu.
 
-Launch from the new icon once while online. Wait for **Ready offline**. For airplane mode, download the PDF from iCloud or other cloud storage first. If site data is cleared, open the installed app online again.
+Launch from the new icon once while online. Wait for **Ready offline**. You can then close and reopen the app, unlock PDFs, extract attachments and save files or ZIPs in airplane mode. Download the source PDF from iCloud or other cloud storage first.
+
+The app checks for missing app files on launch. If the browser clears storage or you see **Offline access failed**, reopen the installed app while online and wait for **Ready offline** again. Your documents are never added to this cache.
 
 The app opens PDFs through its picker. To use a document from another app, save it locally and select it here. Direct receipt through the phone's share menu is unsupported.
 
@@ -67,6 +69,8 @@ Run both browser checks and look for **PASS**.
 - [Legacy checks](http://localhost:8080/tests/?legacy) remove `Object.hasOwn`, `Promise.withResolvers`, `Promise.try` and `URL.parse` in the page and worker. This exercises the workaround for the iPadOS 16.6.1 startup issue and PDF.js fallbacks. Both suites check blocked or unavailable service workers and ZIP creation and cancellation without `AbortSignal.throwIfAborted` or `reason`.
 
 Run `python3 tools/prepare-pdfjs.py --check` to verify the compatibility changes in both PDF.js files. Removing APIs in a modern browser cannot reproduce syntax errors in an older engine. When updating PDF.js, also run the full checks in an older browser.
+
+For an automated offline check, run `node --test tests/offline.cjs` with the optional `playwright` package and its Chromium and WebKit browsers installed. The test starts its own local server under `/pdf-unpack/`, restarts each browser with the server disconnected, verifies downloads and tests recovery after partial and complete cache loss. It uses temporary browser profiles.
 
 Before calling a release device-tested, verify on a physical iPhone and Android phone.
 
