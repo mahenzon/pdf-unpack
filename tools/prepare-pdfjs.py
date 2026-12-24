@@ -1,6 +1,8 @@
 """Prepare the PDF.js legacy build for older browsers, including offline workers."""
 
 import argparse
+import hashlib
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,6 +37,7 @@ if __name__ == "__main__":
     compat = "// PDF Unpack: bundled from compat.js for offline use.\n"
     compat += (ROOT / "compat.js").read_text(encoding="utf-8")
     changes = {}
+    digest = hashlib.sha256()
     for filename, following_member, prefix in (
         ("pdf.mjs", "constructor({name:t=null,port:e=null,verbosity:", ""),
         ("pdf.worker.mjs", "static setup(e,t){", compat),
@@ -42,9 +45,20 @@ if __name__ == "__main__":
         path = VENDOR / filename
         source = path.read_text(encoding="utf-8")
         prepared = prepare(source, following_member, prefix)
+        digest.update(prepared.encode("utf-8"))
         if source != prepared:
             changes[path] = prepared
+
+    # Keep the engine cache across UI releases, but always update the two modules together.
+    worker = ROOT / "sw.js"
+    source = worker.read_text(encoding="utf-8")
+    updated, count = re.subn(r"pdfjs-[0-9a-f]{16}\b", "pdfjs-" + digest.hexdigest()[:16], source)
+    if count != 1:
+        raise ValueError("Expected one PDF.js cache key in sw.js")
+    if updated != source:
+        changes[worker] = updated
+
     if args.check and changes:
-        raise SystemExit("Run python3 tools/prepare-pdfjs.py to update the PDF.js files.")
+        raise SystemExit("Run python3 tools/prepare-pdfjs.py to update PDF.js and its cache key.")
     for path, source in changes.items():
         path.write_text(source, encoding="utf-8")

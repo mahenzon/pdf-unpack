@@ -68,9 +68,11 @@ Run both browser checks and look for **PASS**.
 - [Full checks](http://localhost:8080/tests/) exercise real PDFs, catalog and page attachments, duplicate handling, exact binary contents, Cyrillic filenames, damaged documents, partial results, ZIP contents and password retries. They also cover selection, drop, cancellation, language changes, and simulated browser install and share events. The [encrypted test PDF](tests/locked.pdf) has password `test` and contains `readme.txt`.
 - [Legacy checks](http://localhost:8080/tests/?legacy) remove `Object.hasOwn`, `Promise.withResolvers`, `Promise.try` and `URL.parse` in the page and worker. This exercises the workaround for the iPadOS 16.6.1 startup issue and PDF.js fallbacks. Both suites check blocked or unavailable service workers and ZIP creation and cancellation without `AbortSignal.throwIfAborted` or `reason`.
 
-Run `python3 tools/prepare-pdfjs.py --check` to verify the compatibility changes in both PDF.js files. Removing APIs in a modern browser cannot reproduce syntax errors in an older engine. When updating PDF.js, also run the full checks in an older browser.
+Run `node tools/size.mjs` to see the raw bytes and estimated gzip size of each offline asset. The report counts both cached launch URLs and leaves PNGs as stored. Actual downloads vary with HTTP compression, cache reuse and requests made before the service worker takes control.
 
-For an automated offline check, run `node --test tests/offline.cjs` with the optional `playwright` package and its Chromium and WebKit browsers installed. The test starts its own local server under `/pdf-unpack/`, restarts each browser with the server disconnected, verifies downloads and tests recovery after partial and complete cache loss. It uses temporary browser profiles.
+Run `python3 tools/prepare-pdfjs.py --check` to verify the compatibility changes in both PDF.js files and their cache key. Removing APIs in a modern browser cannot reproduce syntax errors in an older engine. When updating PDF.js, also run the full checks in an older browser.
+
+For an automated offline check, run `node --test tests/offline.cjs` with the optional `playwright` package and its Chromium and WebKit browsers installed. The test starts its own local server under `/pdf-unpack/`, restarts each browser with the server disconnected, verifies downloads and tests recovery after partial and complete cache loss. It also checks that an interface update reuses PDF.js. It uses temporary browser profiles.
 
 Before calling a release device-tested, verify on a physical iPhone and Android phone.
 
@@ -98,6 +100,6 @@ An online visit downloads updates. Close all open windows and reopen the app to 
 
 ## Updating PDF.js
 
-Replace both `vendor/pdfjs/pdf.mjs` and `vendor/pdfjs/pdf.worker.mjs` from the same legacy build. Run `python3 tools/prepare-pdfjs.py` after replacing the files or editing `compat.js`. Then rerun the checks and bump the service worker cache version.
+Replace both `vendor/pdfjs/pdf.mjs` and `vendor/pdfjs/pdf.worker.mjs` from the same legacy build. Run `python3 tools/prepare-pdfjs.py` after replacing the files or editing `compat.js`. The script derives the PDF.js cache key in `sw.js` from both prepared modules so interface updates can reuse them. Bump the app cache version and rerun the checks.
 
 The script rewrites the two class static initialization blocks as private static field initializers so older engines can parse them. It also bundles `compat.js` into the worker. WebKit 15.4 can bypass the offline cache for worker imports and external SVG symbols, so the worker and the icons in `index.html` are self-contained. If the script reports an unexpected layout, review the new PDF.js code and update the matching rules before shipping.

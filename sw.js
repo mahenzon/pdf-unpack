@@ -1,34 +1,41 @@
 const HOME = self.registration.scope;
 const INDEX = new URL('./index.html', HOME).href;
 const PREFIX = `pdf-attachments-${HOME}-`;
-const CACHE = `${PREFIX}v1.5.3`;
+const CACHE = `${PREFIX}v1.5.4`;
+// tools/prepare-pdfjs.py fingerprints both modules, including the bundled compatibility code.
+const ENGINE_CACHE = `${PREFIX}pdfjs-c1b822f103eb2f3c`;
+const absolute = path => new URL(path, HOME).href;
+const ENGINE = ['./vendor/pdfjs/pdf.mjs', './vendor/pdfjs/pdf.worker.mjs'].map(absolute);
 const ASSETS = [
   './', './index.html', './style.css', './app.js', './install.js', './i18n.js', './extract.js', './zip.js', './manifest.webmanifest',
-  './compat.js', './vendor/pdfjs/pdf.mjs', './vendor/pdfjs/pdf.worker.mjs',
-  './icons/unpack.svg',
+  './compat.js', './icons/unpack.svg',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
-].map(path => new URL(path, HOME).href);
+].map(absolute);
 
-function download(cache, urls) {
-  return cache.addAll(urls.map(url => new Request(url, { cache: 'reload' })));
+async function populate(name, urls, refresh = false) {
+  const cache = await caches.open(name);
+  if (!refresh) {
+    // A registration can survive eviction of some or all of its cached files.
+    const stored = new Set((await cache.keys()).map(request => request.url));
+    urls = urls.filter(url => !stored.has(url));
+  }
+  // Revalidate HTTP cache entries, including files just loaded by the page.
+  if (urls.length) await cache.addAll(urls.map(url => new Request(url, { cache: 'no-cache' })));
 }
 
-async function checkOffline() {
-  // A registration can survive eviction of some or all of its cached files.
-  const cache = await caches.open(CACHE);
-  const stored = new Set((await cache.keys()).map(request => request.url));
-  const missing = ASSETS.filter(url => !stored.has(url));
-  if (missing.length) await download(cache, missing);
+function checkOffline(installing = false) {
+  // An app update can reuse the same engine while the previous window is still open.
+  return Promise.all([populate(CACHE, ASSETS, installing), populate(ENGINE_CACHE, ENGINE)]);
 }
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE).then(cache => download(cache, ASSETS)));
+  event.waitUntil(checkOffline(true));
   // Updates activate after existing windows close, so an open PDF is never interrupted.
 });
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     for (const name of await caches.keys()) {
-      if (name.startsWith(PREFIX) && name !== CACHE) await caches.delete(name);
+      if (name.startsWith(PREFIX) && name !== CACHE && name !== ENGINE_CACHE) await caches.delete(name);
     }
     await self.clients.claim();
   })());
@@ -43,10 +50,11 @@ self.addEventListener('fetch', event => {
   // Bookmarks and launchers can add a query string to the app URL.
   if (event.request.mode === 'navigate') url.search = '';
   url.hash = '';
-  if (event.request.method !== 'GET' || !ASSETS.includes(url.href)) return;
+  const engine = ENGINE.includes(url.href);
+  if (event.request.method !== 'GET' || (!engine && !ASSETS.includes(url.href))) return;
   event.respondWith((async () => {
     try {
-      const cache = await caches.open(CACHE);
+      const cache = await caches.open(engine ? ENGINE_CACHE : CACHE);
       const match = href => cache.match(href, { ignoreVary: true });
       let response = await match(url.href);
       // Either cached copy can boot the app if the other one was evicted.

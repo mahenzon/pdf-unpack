@@ -24,6 +24,8 @@ for (const engine of [chromium, webkit]) {
   test(`${engine.name()} offline launch, extraction and cache recovery`, async t => {
     const { fixture } = await import('./check.mjs');
     let online = true;
+    let update = false;
+    const engineRequests = [];
     const server = http.createServer(async (req, res) => {
       if (!online) return req.socket.destroy();
       const { pathname } = new URL(req.url, 'http://localhost');
@@ -33,7 +35,9 @@ for (const engine of [chromium, webkit]) {
         return res.writeHead(404).end();
       }
       try {
-        const bytes = await fs.readFile(path.join(root, file));
+        if (file.startsWith('vendor/pdfjs/')) engineRequests.push(file);
+        let bytes = await fs.readFile(path.join(root, file));
+        if (update && file === 'sw.js') bytes = bytes.toString().replace(/v\d+\.\d+\.\d+/, 'vNext');
         // Only the service worker cache should survive a browser restart.
         res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' }).end(bytes);
       } catch {
@@ -61,14 +65,21 @@ for (const engine of [chromium, webkit]) {
     let page = await launch();
     await page.goto(home);
     await page.waitForSelector(ready);
-    const [cacheName] = await page.evaluate(() => caches.keys());
-    assert.ok(cacheName.includes(home));
-    const cachedFiles = () => page.evaluate(async name => {
-      const cache = await caches.open(name);
-      return (await cache.keys()).map(request => request.url).sort();
-    }, cacheName);
+    const cacheNames = await page.evaluate(() => caches.keys());
+    assert.equal(cacheNames.length, 2);
+    assert.ok(cacheNames.every(name => name.includes(home)));
+    const cachedFiles = () => page.evaluate(async names => {
+      const urls = [];
+      for (const name of names) {
+        const cache = await caches.open(name);
+        for (const request of await cache.keys()) urls.push(request.url);
+      }
+      return urls.sort();
+    }, cacheNames);
     const installed = await cachedFiles();
     assert.ok(installed.includes(home) && installed.includes(home + 'vendor/pdfjs/pdf.mjs'));
+    assert.deepEqual(engineRequests.sort(), ['vendor/pdfjs/pdf.mjs', 'vendor/pdfjs/pdf.worker.mjs']);
+    engineRequests.length = 0;
     await context.close();
 
     online = false;
@@ -85,11 +96,13 @@ for (const engine of [chromium, webkit]) {
     assert.deepEqual(await cachedFiles(), installed);
 
     // A surviving registration alone must never trigger "Ready offline".
-    await page.evaluate(async name => {
-      const cache = await caches.open(name);
-      await cache.delete('./vendor/pdfjs/pdf.mjs');
-      await cache.delete('./');
-    }, cacheName);
+    await page.evaluate(async names => {
+      for (const name of names) {
+        const cache = await caches.open(name);
+        await cache.delete('./vendor/pdfjs/pdf.mjs');
+        await cache.delete('./');
+      }
+    }, cacheNames);
     await page.goto(home);
     await page.waitForSelector(failed);
     assert.equal(await page.isVisible(ready), false);
@@ -97,10 +110,29 @@ for (const engine of [chromium, webkit]) {
     await page.reload();
     await page.waitForSelector(ready);
     assert.deepEqual(await cachedFiles(), installed);
-    assert.ok(await page.evaluate(name => caches.delete(name), cacheName));
+    assert.deepEqual(engineRequests, ['vendor/pdfjs/pdf.mjs']);
+    await page.evaluate(names => Promise.all(names.map(name => caches.delete(name))), cacheNames);
     await page.reload();
     await page.waitForSelector(ready);
     assert.deepEqual(await cachedFiles(), installed);
+
+    // A UI-only update must reuse both large modules even with the HTTP cache disabled.
+    engineRequests.length = 0;
+    update = true;
+    await page.evaluate(async () => {
+      const registration = await navigator.serviceWorker.getRegistration();
+      await registration.update();
+      if (registration.waiting) return;
+      const worker = registration.installing;
+      await new Promise((resolve, reject) => {
+        worker.onstatechange = () => {
+          if (worker.state === 'installed') resolve();
+          if (worker.state === 'redundant') reject(new Error('Update failed'));
+        };
+      });
+    });
+    assert.deepEqual(engineRequests, []);
+    assert.ok((await page.evaluate(() => caches.keys())).some(name => name.endsWith('vNext')));
 
     online = false;
     await page.goto(home + 'index.html?relaunch=1');
