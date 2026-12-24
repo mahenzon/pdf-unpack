@@ -141,7 +141,6 @@ main { max-width: 680px; margin: auto; }
   box-shadow: 0 5px 14px #125cdd30, inset 0 1px 0 #ffffff26;
 }
 #file-hint { margin-top: 16px; font-size: .9375rem; color: var(--muted); text-align: center; }
-.desktop::after { content: "·"; padding: 0 .45em; }
 #picker.dragging { border-color: var(--accent); background: var(--soft); }
 #drop-error, .share-error, #status.error { color: var(--error); }
 #drop-error { text-align: center; margin-top: 14px; }
@@ -253,6 +252,7 @@ summary::-webkit-details-marker { display: none; }
 details[open] .chevron { transform: rotate(180deg); }
 .help { margin-top: 10px; padding: 22px; }
 .help p + p { margin-top: 12px; }
+.help a { color: var(--accent); }
 dialog {
   width: min(420px, calc(100% - 32px));
   padding: 24px;
@@ -283,7 +283,7 @@ dialog .primary { flex: 1; }
   @keyframes reveal { from { opacity: 0; transform: translateY(5px); } }
 }
 @media (pointer: coarse) and (hover: none) {
-  .desktop { display: none; }
+  #file-hint { display: none; }
   #workspace:not(.compact) #picker {
     background: radial-gradient(ellipse 49% 24% at 50% 25%, var(--glow), var(--background));
     box-shadow: none;

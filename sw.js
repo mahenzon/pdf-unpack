@@ -1,9 +1,9 @@
 const HOME = self.registration.scope;
 const INDEX = new URL('./index.html', HOME).href;
 const PREFIX = `pdf-attachments-${HOME}-`;
-const CACHE = `${PREFIX}v1.5.4`;
+const CACHE = `${PREFIX}v1.5.8`;
 // tools/prepare-pdfjs.py fingerprints both modules, including the bundled compatibility code.
-const ENGINE_CACHE = `${PREFIX}pdfjs-c1b822f103eb2f3c`;
+const ENGINE_CACHE = `${PREFIX}pdfjs-f036527330c2df24`;
 const absolute = path => new URL(path, HOME).href;
 const ENGINE = ['./vendor/pdfjs/pdf.mjs', './vendor/pdfjs/pdf.worker.mjs'].map(absolute);
 const ASSETS = [

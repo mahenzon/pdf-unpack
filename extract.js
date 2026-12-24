@@ -1,11 +1,53 @@
 import './compat.js';
-import { getDocument, GlobalWorkerOptions, PasswordResponses } from './vendor/pdfjs/pdf.mjs';
+import { getDocument, GlobalWorkerOptions, PasswordResponses, PDFDataRangeTransport } from './vendor/pdfjs/pdf.mjs';
 
 GlobalWorkerOptions.workerSrc = new URL('./vendor/pdfjs/pdf.worker.mjs', import.meta.url).href;
 export { PasswordResponses };
 
-export function openPDF(data) {
-  return getDocument({ data, isEvalSupported: false, useSystemFonts: false, stopAtErrors: true });
+export async function extractPDF(file, { signal, onPassword, onProgress } = {}) {
+  const range = new PDFDataRangeTransport(file.size, null);
+  const rangeChunkSize = 64 * 1024;
+  let previousEnd, consecutive = 0, readSize = rangeChunkSize;
+  // PDF.js has no range-error callback. A failed read must interrupt opening or scanning.
+  const { promise: stopped, reject } = Promise.withResolvers();
+  const cancel = () => reject(new DOMException('Cancelled', 'AbortError'));
+  range.requestDataRange = async (begin, end) => {
+    try {
+      // PDF.js retries parsing an object from the start when it needs another chunk.
+      // Only read ahead in whole chunks after a series of adjacent requests.
+      if (begin !== previousEnd || end - begin !== rangeChunkSize) {
+        consecutive = 0;
+        readSize = rangeChunkSize;
+      }
+      if (++consecutive > 4) {
+        readSize = Math.min(readSize * 2, 16 * 1024 ** 2);
+        end = Math.min(file.size, begin + readSize);
+      }
+      previousEnd = end;
+      const buffer = await file.slice(begin, end).arrayBuffer();
+      if (buffer.byteLength !== end - begin) throw new DOMException('Incomplete read', 'NotReadableError');
+      if (task.destroyed) return;
+      const bytes = new Uint8Array(buffer);
+      // PDF.js checks instanceof ArrayBuffer, even for files passed from another window.
+      range.onDataRange(begin, buffer instanceof ArrayBuffer ? bytes : bytes.slice());
+    } catch (error) {
+      reject(error);
+    }
+  };
+  const task = getDocument({
+    range, rangeChunkSize, disableStream: true, disableAutoFetch: true,
+    isEvalSupported: false, useSystemFonts: false, stopAtErrors: true,
+  });
+  task.onPassword = onPassword;
+  signal?.addEventListener('abort', cancel);
+  try {
+    if (signal?.aborted) cancel();
+    const pdf = await Promise.race([task.promise, stopped]);
+    return await Promise.race([extractAttachments(pdf, onProgress), stopped]);
+  } finally {
+    signal?.removeEventListener('abort', cancel);
+    await task.destroy().catch(() => {});
+  }
 }
 
 const mimeTypes = {

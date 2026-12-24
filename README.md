@@ -47,7 +47,7 @@ If the browser blocks site data, you can still extract and download attachments 
 
 - The app never uploads PDFs, passwords or attachments. It keeps no document history. Downloaded and shared files remain wherever you save or send them.
 - The service worker caches only app resources. PDF.js and icons ship with the app. There are no CDNs, analytics or remote fonts.
-- The PDF input limit is 100 MB (100 MiB). Parsing and expanded attachments can use more memory than the source PDF. Large documents may exceed the device's memory.
+- The app reads parts of the local PDF as needed. There is no fixed file size cutoff. PDF.js still reserves a buffer the size of the document and may need to read the whole file. Large PDFs or expanded attachments can exceed the device's available memory.
 - The extractor checks the standard `/Names/EmbeddedFiles` catalog and page file annotations. PDF.js does not expose files referenced only by `/AF` through these APIs. Page text, page images and external links are outside the scope of the extractor.
 - Duplicate references and identical files with the same name are merged. Different files with matching names get suffixes such as `report (2).csv`. Paths and unsafe filename characters are stripped or replaced.
 - ZIP downloads store the original bytes without recompression. Individual downloads remain available if a ZIP cannot be created. Extracted files and ZIPs have no extra password protection.
@@ -70,7 +70,7 @@ Run both browser checks and look for **PASS**.
 
 Run `node tools/size.mjs` to see the raw bytes and estimated gzip size of each offline asset. The report counts both cached launch URLs and leaves PNGs as stored. Actual downloads vary with HTTP compression, cache reuse and requests made before the service worker takes control.
 
-Run `python3 tools/prepare-pdfjs.py --check` to verify the compatibility changes in both PDF.js files and their cache key. Removing APIs in a modern browser cannot reproduce syntax errors in an older engine. When updating PDF.js, also run the full checks in an older browser.
+Run `python3 tools/prepare-pdfjs.py --check` to verify the changes in both PDF.js files and their cache key. Removing APIs in a modern browser cannot reproduce syntax errors in an older engine. When updating PDF.js, also run the full checks in an older browser.
 
 For an automated offline check, run `node --test tests/offline.cjs` with the optional `playwright` package and its Chromium and WebKit browsers installed. The test starts its own local server under `/pdf-unpack/`, restarts each browser with the server disconnected, verifies downloads and tests recovery after partial and complete cache loss. It also checks that an interface update reuses PDF.js. It uses temporary browser profiles.
 
@@ -102,4 +102,6 @@ An online visit downloads updates. Close all open windows and reopen the app to 
 
 Replace both `vendor/pdfjs/pdf.mjs` and `vendor/pdfjs/pdf.worker.mjs` from the same legacy build. Run `python3 tools/prepare-pdfjs.py` after replacing the files or editing `compat.js`. The script derives the PDF.js cache key in `sw.js` from both prepared modules so interface updates can reuse them. Bump the app cache version and rerun the checks.
 
-The script rewrites the two class static initialization blocks as private static field initializers so older engines can parse them. It also bundles `compat.js` into the worker. WebKit 15.4 can bypass the offline cache for worker imports and external SVG symbols, so the worker and the icons in `index.html` are self-contained. If the script reports an unexpected layout, review the new PDF.js code and update the matching rules before shipping.
+The script rewrites the two class static initialization blocks as private static field initializers so older engines can parse them. It also bundles `compat.js` into the worker. WebKit 15.4 can bypass the offline cache for worker imports and external SVG symbols, so the worker and the icons in `index.html` are self-contained.
+
+The script also changes the worker's `GetAttachmentContent` reply to transfer only the attachment bytes. This avoids copying the entire PDF buffer for each uncompressed attachment. If the script reports an unexpected layout, review the new PDF.js code and update the matching rules before shipping.

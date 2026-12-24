@@ -1,4 +1,4 @@
-"""Prepare the PDF.js legacy build for older browsers, including offline workers."""
+"""Prepare the PDF.js legacy build for offline use and local attachment extraction."""
 
 import argparse
 import hashlib
@@ -29,12 +29,28 @@ def prepare(source, following_member, prefix):
     return NOTICE + prefix + start + INITIALIZER + block + "})();" + following_member + rest
 
 
+def prepare_attachment_reply(source):
+    # Uncompressed attachments may be views into the whole PDF. Structured cloning
+    # copies their entire backing buffer. Transfer a private copy of just the view
+    # so the worker can still use the original bytes for later requests.
+    reply = "r.postMessage({sourceName:n,targetName:a,callback:Ef,callbackId:e.callbackId,data:t})"
+    updated = (
+        'let transfer;if(e.action==="GetAttachmentContent"&&t instanceof Uint8Array){'
+        't=t.slice();transfer=[t.buffer]}'
+        + reply[:-1] + ",transfer)"
+    )
+    if source.count(reply) + source.count(updated) != 1:
+        raise ValueError("Unexpected PDF.js worker reply. Check attachment transfers.")
+    return source.replace(reply, updated)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="fail if the files need updating")
     args = parser.parse_args()
     # WebKit 15 can bypass the service worker for a module worker's imports.
-    compat = "// PDF Unpack: bundled from compat.js for offline use.\n"
+    compat = "// PDF Unpack: transfer only the requested attachment bytes in worker replies.\n"
+    compat += "// PDF Unpack: bundled from compat.js for offline use.\n"
     compat += (ROOT / "compat.js").read_text(encoding="utf-8")
     changes = {}
     digest = hashlib.sha256()
@@ -45,6 +61,8 @@ if __name__ == "__main__":
         path = VENDOR / filename
         source = path.read_text(encoding="utf-8")
         prepared = prepare(source, following_member, prefix)
+        if filename == "pdf.worker.mjs":
+            prepared = prepare_attachment_reply(prepared)
         digest.update(prepared.encode("utf-8"))
         if source != prepared:
             changes[path] = prepared

@@ -1,11 +1,11 @@
 // Small, real PDF fixtures: no test framework or fixture-generation dependencies.
-export function fixture({ empty = false, broken = false, firstId = 'one', second = 'second attachment\n' } = {}) {
+export function fixture({ empty = false, broken = false, firstId = 'one', second = 'second attachment\n', pageSize = 0 } = {}) {
   const unicode = value => '<FEFF' + Array.from(value, c => c.charCodeAt(0).toString(16).padStart(4, '0')).join('') + '>';
   const stream = value => `<< /Type /EmbeddedFile /Length ${value.length} >>\nstream\n${value}\nendstream`;
   const objects = [
     `<< /Type /Catalog /Pages 2 0 R ${empty ? '' : `/Names << /EmbeddedFiles << /Names [(${firstId}) 4 0 R (two) 6 0 R] >> >>`} >>`,
     '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] ${empty ? '' : '/Annots [8 0 R 11 0 R]'} >>`,
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 12 0 R ${empty ? '' : '/Annots [8 0 R 11 0 R]'} >>`,
     `<< /Type /Filespec /F (same.txt) /EF << /F ${broken ? '99' : '5'} 0 R >> >>`,
     stream('first attachment\n'),
     '<< /Type /Filespec /F (same.txt) /EF << /F 7 0 R >> >>',
@@ -14,6 +14,7 @@ export function fixture({ empty = false, broken = false, firstId = 'one', second
     `<< /Type /Filespec /F (binary.bin) /UF ${unicode('данные.bin')} /EF << /F 10 0 R >> >>`,
     stream('\x00\xff\x01\x80\x0a'),
     '<< /Type /Annot /Subtype /FileAttachment /Rect [30 0 50 20] /FS 4 0 R >>',
+    `<< /Length ${pageSize} >>\nstream\n${' '.repeat(pageSize)}\nendstream`,
   ];
   let pdf = '%PDF-1.7\n';
   const offsets = [0];
@@ -264,11 +265,9 @@ export async function checkSelection() {
 }
 
 export async function run({ workerSrc } = {}) {
-  const { openPDF, extractAttachments, safeName } = await import('../extract.js');
-  if (workerSrc) {
-    const { GlobalWorkerOptions } = await import('../vendor/pdfjs/pdf.mjs');
-    GlobalWorkerOptions.workerSrc = workerSrc;
-  }
+  const { extractPDF, extractAttachments, safeName } = await import('../extract.js');
+  const { getDocument, GlobalWorkerOptions } = await import('../vendor/pdfjs/pdf.mjs');
+  if (workerSrc) GlobalWorkerOptions.workerSrc = workerSrc;
   const log = [];
   const assert = (condition, text) => { if (!condition) throw new Error(text); };
   const { initOffline } = await import('../install.js');
@@ -296,11 +295,41 @@ export async function run({ workerSrc } = {}) {
   }
   log.push('OK: offline readiness, unsupported and blocked service workers');
 
-  async function read(data) {
-    const task = openPDF(data);
-    try { return await extractAttachments(await task.promise); }
-    finally { await task.destroy(); }
+  const read = data => extractPDF(new Blob([data]));
+  const pdfFile = new Blob([fixture({ pageSize: 512 * 1024 })]);
+  let bytesRead = 0;
+  const source = {
+    size: pdfFile.size,
+    slice(begin, end) {
+      bytesRead += end - begin;
+      return pdfFile.slice(begin, end);
+    },
+  };
+  const scanned = await extractPDF(source);
+  assert(!scanned.incomplete && scanned.files.length === 3 && bytesRead > 0 && bytesRead < pdfFile.size / 2,
+    'Read the PDF directory and attachments without loading the entire page content');
+  source.slice = () => { throw new DOMException('File removed', 'NotFoundError'); };
+  assert(await extractPDF(source).then(() => false, error => error.name === 'NotFoundError'),
+    'A failed range read must end the scan and preserve the file error');
+  const scan = new AbortController();
+  source.slice = (begin, end) => { scan.abort(); return pdfFile.slice(begin, end); };
+  assert(await extractPDF(source, { signal: scan.signal }).then(() => false, error => error.name === 'AbortError'),
+    'Cancellation during a file read must stop the scan');
+  log.push('OK: on-demand PDF reads, file errors and cancellation');
+
+  const task = getDocument({ data: fixture() });
+  try {
+    const pdf = await task.promise;
+    for (const id of ['one', 'two']) {
+      const bytes = await pdf.getAttachmentContent(id);
+      assert(bytes.length && bytes.buffer.byteLength === bytes.length,
+        'The worker must send only attachment bytes and keep the PDF usable');
+    }
+  } finally {
+    await task.destroy();
   }
+  log.push('OK: attachment buffers exclude unrelated PDF data');
+
   const { files, incomplete } = await read(fixture({ firstId: '' }));
   assert(!incomplete, 'An empty name-tree key is valid');
   assert(files.length === 3, 'Must find catalog + page attachments and remove repeated references');

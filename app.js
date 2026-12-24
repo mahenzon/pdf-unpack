@@ -10,7 +10,7 @@ const input = $('pdf'), clear = $('clear'), status = $('status');
 const dialog = $('password-dialog'), password = $('password');
 const progress = $('progress'), picker = $('picker');
 const archive = $('archive');
-let activeTask = null, generation = 0, archiveTask;
+let scanController = null, generation = 0, archiveTask;
 
 function message(key, error = false, params = {}) {
   localize(status, key, params);
@@ -39,9 +39,8 @@ function setBusy(value) {
 
 function reset() {
   generation++;
-  const task = activeTask;
-  activeTask = null;
-  if (task && !task.destroyed) void task.destroy().catch(() => {});
+  scanController?.abort();
+  scanController = null;
   if (dialog.open) dialog.close('cancel');
   password.value = '';
   clearResults();
@@ -172,19 +171,15 @@ async function extract(file) {
   setBusy(true);
   progress.removeAttribute('value');
   message('opening');
-  let task;
   try {
     if (!file.size) return message('emptyFile', true);
-    if (file.size > 100 * 1024 ** 2) return message('tooLarge', true);
     // Keep installation, language and recovery available if PDF.js cannot load.
     const engine = await import('./extract.js').catch(() => null);
     if (run !== generation) return;
     if (!engine) return message('engineFailed', true);
-    const { openPDF, extractAttachments, safeName, PasswordResponses } = engine;
-    const data = new Uint8Array(await file.arrayBuffer());
-    if (run !== generation) return;
-    task = activeTask = openPDF(data);
-    task.onPassword = (reply, reason) => {
+    const { extractPDF, safeName, PasswordResponses } = engine;
+    scanController = new AbortController();
+    const onPassword = (reply, reason) => {
       if (run !== generation) return;
       password.value = '';
       localize($('password-message'), reason === PasswordResponses.INCORRECT_PASSWORD ? 'passwordIncorrect' : 'passwordPrompt');
@@ -199,14 +194,13 @@ async function extract(file) {
       dialog.showModal();
       password.focus();
     };
-    const pdf = await task.promise;
-    if (run !== generation) return;
-    const { files, incomplete } = await extractAttachments(pdf, (page, total) => {
+    const onProgress = (page, total) => {
       if (run !== generation) return;
       progress.max = total;
       progress.value = page;
       if (page === 1 || page % Math.ceil(total / 20) === 0) message('progress', false, { page, total });
-    });
+    };
+    const { files, incomplete } = await extractPDF(file, { signal: scanController.signal, onPassword, onProgress });
     if (run !== generation) return;
     showFiles(files);
     $('empty-hint').hidden = incomplete || files.length !== 0;
@@ -219,10 +213,9 @@ async function extract(file) {
     message(known.includes(error.name) ? error.name : 'extractFailed', true);
   } finally {
     if (run === generation) {
-      activeTask = null;
+      scanController = null;
       setBusy(false);
     }
-    if (task && !task.destroyed) await task.destroy().catch(() => {});
   }
 }
 
