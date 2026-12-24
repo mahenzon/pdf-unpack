@@ -117,7 +117,7 @@ export async function checkSelection() {
       assert(doc.getElementById('status').textContent === 'Открываю PDF…' && input.disabled, 'Switch language during extraction');
       await waitFor(() => !input.disabled, 'Extraction timed out');
       const expected = empty ? 'В этом PDF нет вложенных файлов.' : 'Вложения (3)';
-      assert(doc.getElementById('empty-hint').hidden === !empty, 'Only explain an empty result after a complete scan');
+      assert(doc.getElementById('results').hidden === empty, 'Hide the attachment list when no files were found');
       if (doc.getElementById('status').textContent !== expected || doc.querySelectorAll('.attachment').length !== (empty ? 0 : 3)) {
         throw new Error('Selection must automatically show attachments and replace previous results');
       }
@@ -217,7 +217,7 @@ export async function checkSelection() {
     });
     selectFile(fixture({ broken: true }));
     await waitFor(() => !input.disabled, 'Partial scan did not finish');
-    assert(doc.getElementById('empty-hint').hidden && doc.querySelectorAll('.download').length === 2 && doc.querySelector('.share').hidden &&
+    assert(!doc.getElementById('results').hidden && doc.querySelectorAll('.download').length === 2 && doc.querySelector('.share').hidden &&
       doc.getElementById('status').classList.contains('error'), 'Show partial warning and downloads without sharing');
     assert(!input.value, 'Picker must allow same-file retry');
     // Generated with pypdf, one text attachment, document password "test".

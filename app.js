@@ -26,7 +26,6 @@ function clearResults() {
   for (const link of $('files').querySelectorAll('a')) URL.revokeObjectURL(link.href);
   $('files').replaceChildren();
   $('results').hidden = true;
-  $('empty-hint').hidden = true;
   localize($('drop-error'), 'blank');
 }
 
@@ -203,7 +202,6 @@ async function extract(file) {
     const { files, incomplete } = await extractPDF(file, { signal: scanController.signal, onPassword, onProgress });
     if (run !== generation) return;
     showFiles(files);
-    $('empty-hint').hidden = incomplete || files.length !== 0;
     if (files.length > 1) void prepareArchive(files, safeName(file.name.replace(/\.pdf$/i, '')) + '.zip');
     if (incomplete) message(files.length ? 'partial' : 'attachmentUnreadable', true, { count: files.length });
     else message(files.length ? 'found' : 'empty', false, { count: files.length });
