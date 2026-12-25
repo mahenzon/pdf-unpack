@@ -9,40 +9,49 @@ const $ = id => document.getElementById(id);
 const input = $('pdf'), clear = $('clear'), status = $('status');
 const dialog = $('password-dialog'), password = $('password');
 const progress = $('progress'), picker = $('picker');
-const archive = $('archive');
-let scanController = null, generation = 0, archiveTask;
+const results = $('results');
+const includeImages = $('include-images');
+const imagePreference = 'pdf-unpack-include-images';
+let selectedFile, controller;
+
+try { includeImages.checked = localStorage.getItem(imagePreference) === 'true'; } catch { /* Storage may be unavailable. */ }
 
 function message(key, error = false, params = {}) {
   localize(status, key, params);
   status.classList.toggle('error', error);
+  // On success the group headings already display the counts.
+  status.classList.toggle('visually-hidden', !error && !results.hidden);
 }
 
 function clearResults() {
-  archiveTask?.abort();
-  if (archive.href) URL.revokeObjectURL(archive.href);
-  archive.removeAttribute('href');
-  archive.removeAttribute('download');
-  archive.hidden = true;
-  for (const link of $('files').querySelectorAll('a')) URL.revokeObjectURL(link.href);
-  $('files').replaceChildren();
-  $('results').hidden = true;
+  controller?.abort();
+  for (const link of results.querySelectorAll('a[href]')) URL.revokeObjectURL(link.href);
+  for (const group of results.querySelectorAll('section')) {
+    const archive = group.querySelector('.archive');
+    archive.removeAttribute('href');
+    archive.removeAttribute('download');
+    archive.hidden = true;
+    group.querySelector('ul').replaceChildren();
+    group.hidden = true;
+  }
+  results.hidden = true;
   localize($('drop-error'), 'blank');
 }
 
 function setBusy(value) {
   input.disabled = value;
+  includeImages.disabled = value;
   picker.hidden = value;
   progress.hidden = !value;
   localize(clear, value ? 'cancel' : 'clear');
 }
 
 function reset() {
-  generation++;
-  scanController?.abort();
-  scanController = null;
+  clearResults();
   if (dialog.open) dialog.close('cancel');
   password.value = '';
-  clearResults();
+  selectedFile = null;
+  picker.append($('image-option'));
   $('workspace').classList.remove('compact');
   $('intro').hidden = false;
   $('selection').hidden = true;
@@ -103,9 +112,7 @@ function canShare(file) {
   }
 }
 
-async function prepareArchive(files, name) {
-  archiveTask = new AbortController();
-  const { signal } = archiveTask;
+async function prepareArchive(archive, files, name, signal) {
   archive.hidden = false;
   localize(archive.querySelector('span'), 'preparingZip');
   try {
@@ -120,14 +127,28 @@ async function prepareArchive(files, name) {
   }
 }
 
-function showFiles(files) {
-  for (const file of files) {
+function showGroup(group, entries, zipName, signal) {
+  if (!entries.length) return;
+  localize(group.querySelector('h2'), group.id, { count: entries.length });
+  const list = group.querySelector('ul');
+  for (const { file, thumbnail, width, height } of entries) {
     const item = $('attachment').content.firstElementChild.cloneNode(true);
     item.querySelector('.filename').textContent = file.name;
-    const type = file.name.includes('.') ? file.name.split('.').pop().toUpperCase() : '';
-    const shortType = /^[A-Z0-9]{1,4}$/.test(type);
-    if (shortType) item.querySelector('.file-icon').dataset.type = type;
-    localize(item.querySelector('.metadata'), shortType ? 'size' : 'fileMeta', { bytes: file.size, type });
+    const icon = item.querySelector('.file-icon');
+    const metadata = item.querySelector('.metadata');
+    if (thumbnail) {
+      const preview = new Image();
+      preview.src = thumbnail;
+      preview.alt = '';
+      preview.className = 'thumbnail';
+      icon.replaceWith(preview);
+      localize(metadata, 'imageMeta', { bytes: file.size, width, height });
+    } else {
+      const type = file.name.includes('.') ? file.name.split('.').pop().toUpperCase() : '';
+      const shortType = /^[A-Z0-9]{1,4}$/.test(type);
+      if (shortType) icon.dataset.type = type;
+      localize(metadata, shortType ? 'size' : 'fileMeta', { bytes: file.size, type });
+    }
     const download = item.querySelector('.download');
     download.download = file.name;
     download.href = URL.createObjectURL(file);
@@ -152,21 +173,29 @@ function showFiles(files) {
         share.disabled = share.hidden;
       }
     });
-    $('files').append(item);
+    list.append(item);
   }
-  $('results').hidden = files.length === 0;
+  group.hidden = false;
+  results.hidden = false;
+  if (entries.length > 1) {
+    void prepareArchive(group.querySelector('.archive'), entries.map(entry => entry.file), zipName, signal);
+  }
 }
 
 async function extract(file) {
-  const run = ++generation;
   clearResults();
+  controller = new AbortController();
+  const { signal } = controller;
+  selectedFile = file;
+  const withImages = includeImages.checked;
   $('workspace').classList.add('compact');
   $('intro').hidden = true;
   $('selection').hidden = false;
   $('file-name').textContent = file.name;
   localize($('file-size'), 'size', { bytes: file.size });
   localize($('pick-label'), 'another');
-  if (input.matches(':focus-visible')) clear.focus();
+  if (input.matches(':focus-visible') || includeImages.matches(':focus-visible')) clear.focus();
+  progress.before($('image-option'));
   setBusy(true);
   progress.removeAttribute('value');
   message('opening');
@@ -174,17 +203,16 @@ async function extract(file) {
     if (!file.size) return message('emptyFile', true);
     // Keep installation, language and recovery available if PDF.js cannot load.
     const engine = await import('./extract.js').catch(() => null);
-    if (run !== generation) return;
+    if (signal.aborted) return;
     if (!engine) return message('engineFailed', true);
     const { extractPDF, safeName, PasswordResponses } = engine;
-    scanController = new AbortController();
     const onPassword = (reply, reason) => {
-      if (run !== generation) return;
+      if (signal.aborted) return;
       password.value = '';
       localize($('password-message'), reason === PasswordResponses.INCORRECT_PASSWORD ? 'passwordIncorrect' : 'passwordPrompt');
       dialog.returnValue = '';
       dialog.onclose = () => {
-        if (run !== generation) return;
+        if (signal.aborted) return;
         const value = password.value;
         password.value = '';
         if (dialog.returnValue === 'open') reply(value);
@@ -194,30 +222,37 @@ async function extract(file) {
       password.focus();
     };
     const onProgress = (page, total) => {
-      if (run !== generation) return;
+      if (signal.aborted) return;
       progress.max = total;
       progress.value = page;
       if (page === 1 || page % Math.ceil(total / 20) === 0) message('progress', false, { page, total });
     };
-    const { files, incomplete } = await extractPDF(file, { signal: scanController.signal, onPassword, onProgress });
-    if (run !== generation) return;
-    showFiles(files);
-    if (files.length > 1) void prepareArchive(files, safeName(file.name.replace(/\.pdf$/i, '')) + '.zip');
-    if (incomplete) message(files.length ? 'partial' : 'attachmentUnreadable', true, { count: files.length });
-    else message(files.length ? 'found' : 'empty', false, { count: files.length });
+    const { files, images, incomplete } = await extractPDF(file, {
+      signal, onPassword, onProgress, includeImages: withImages,
+    });
+    if (signal.aborted) return;
+    const base = safeName(file.name.replace(/\.pdf$/i, ''));
+    showGroup($('attachments'), files.map(file => ({ file })), base + (images.length ? '-attachments.zip' : '.zip'), signal);
+    showGroup($('images'), images, base + '-images.zip', signal);
+    const count = files.length + images.length;
+    if (incomplete) message(count ? 'partial' : 'attachmentUnreadable', true, { count });
+    else if (!count) message(withImages ? 'emptyWithImages' : 'empty');
+    else if (files.length && images.length) message('foundWithImages', false, { attachments: files.length, images: images.length });
+    else message(files.length ? 'attachments' : 'images', false, { count });
   } catch (error) {
-    if (run !== generation) return;
+    if (signal.aborted) return;
     const known = ['InvalidPDFException', 'PasswordException', 'UnknownErrorException', 'NotReadableError', 'NotFoundError'];
     message(known.includes(error.name) ? error.name : 'extractFailed', true);
   } finally {
-    if (run === generation) {
-      scanController = null;
-      setBusy(false);
-    }
+    if (!signal.aborted) setBusy(false);
   }
 }
 
 clear.addEventListener('click', reset);
+includeImages.addEventListener('change', () => {
+  try { localStorage.setItem(imagePreference, String(includeImages.checked)); } catch { /* Keep the choice for this visit. */ }
+  if (selectedFile && !input.disabled) void extract(selectedFile);
+});
 input.addEventListener('change', () => {
   const file = input.files[0];
   // Allow choosing the same PDF again, even after a failed attempt.

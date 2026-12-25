@@ -6,16 +6,18 @@ Use an up-to-date browser when possible. [PDF.js lists Safari 18+ and Chrome 125
 
 Both browser suites passed in Playwright on WebKit (15.4, 16.4, 27.2) and Chromium (92, 93, 96, 160). These are desktop engine checks. Phone installation, system sharing and file handling still need testing on physical devices.
 
-If the browser blocks site data, you can still extract and download attachments while the app is open. Offline launches and saved language preferences depend on browser storage.
+If the browser blocks site data, you can still extract and download files while the app is open. Offline launches and saved language and image preferences depend on browser storage.
 
 ## Privacy and limits
 
-- The app never uploads PDFs, passwords or attachments. It keeps no document history. Downloaded and shared files remain wherever you save or send them.
+- The app never uploads PDFs, passwords, attachments or images. It keeps the selected file in memory for rescans until you clear or replace it. Only the language and image preferences go into local storage. Downloaded and shared files remain wherever you save or send them.
 - The service worker caches only app resources. PDF.js and icons ship with the app. There are no CDNs, analytics or remote fonts.
 - The app reads parts of the local PDF as needed. There is no fixed file size cutoff. PDF.js still reserves a buffer the size of the document and may need to read the whole file. Large PDFs or expanded attachments can exceed the device's available memory.
-- The extractor checks the standard `/Names/EmbeddedFiles` catalog and page file annotations. PDF.js does not expose files referenced only by `/AF` through these APIs. Page text, page images and external links are outside the scope of the extractor.
+- The default scan checks the standard `/Names/EmbeddedFiles` catalog and page file annotations. PDF.js does not expose files referenced only by `/AF` through these APIs.
+- With **Include page images** enabled, the app also reads PDF.js page operators and saves decoded raster images as PNGs. It skips text, vector paths, standalone stencil masks and annotation appearances. It exports the underlying picture before page-level cropping or rotation. The PNG may include areas hidden on the page. Original image names, metadata and compressed bytes are unavailable through this API.
+- The first occurrence of a shared PDF image reference determines its page and filename. Separate inline images can look identical. Image decoding and PNG encoding can take extra time and memory, especially for scanned documents. Changing the option rescans the PDF and can prompt for its password again.
 - Duplicate references and identical files with the same name are merged. Different files with matching names get suffixes such as `report (2).csv`. Paths and unsafe filename characters are stripped or replaced.
-- ZIP downloads store the original bytes without recompression. Individual downloads remain available if a ZIP cannot be created. Extracted files and ZIPs have no extra password protection.
+- Each group with multiple files has a separate ZIP. The archives store the same bytes as individual downloads without recompression. Individual downloads remain available if a ZIP cannot be created. Extracted files and ZIPs have no extra password protection.
 - The app does not run PDF scripts or render attachments. Only open files from sources you trust.
 
 ## Develop and check
@@ -31,7 +33,7 @@ Open [the local app](http://localhost:8080/) on the same computer. Use a trusted
 Run both browser checks and look for **PASS**.
 
 - [Full checks](http://localhost:8080/tests/) exercise real PDFs, catalog and page attachments, duplicate handling, exact binary contents, Cyrillic filenames, damaged documents, partial results, ZIP contents and password retries. They also cover selection, drop, cancellation, language changes, and simulated browser install and share events. The [encrypted test PDF](tests/locked.pdf) has password `test` and contains `readme.txt`.
-- [Legacy checks](http://localhost:8080/tests/?legacy) remove `Object.hasOwn`, `Promise.withResolvers`, `Promise.try` and `URL.parse` in the page and worker. This exercises the workaround for the iPadOS 16.6.1 startup issue and PDF.js fallbacks. Both suites check blocked or unavailable service workers and ZIP creation and cancellation without `AbortSignal.throwIfAborted` or `reason`.
+- [Legacy checks](http://localhost:8080/tests/?legacy) remove `Object.hasOwn`, `Promise.withResolvers`, `Promise.try` and `URL.parse` in the page and worker. They also remove `OffscreenCanvas` in the worker to test pixel conversion on older devices. Both suites check RGB, monochrome and inline images, repeated references, attachment name collisions, blocked or unavailable service workers and ZIP creation and cancellation without `AbortSignal.throwIfAborted` or `reason`.
 
 Run `node tools/size.mjs` to see the raw bytes and estimated gzip size of each offline asset. The report counts both cached launch URLs and leaves PNGs as stored. Actual downloads vary with HTTP compression, cache reuse and requests made before the service worker takes control.
 
@@ -43,7 +45,7 @@ Before calling a release device-tested, verify on a physical iPhone and Android 
 
 - Install from Safari and Chrome. Check the icon, app name and standalone launch.
 - Try a local PDF, a cloud file, a wrong password, cancellation and repeated selection.
-- Download one file and a ZIP. Open the saved files and check their names and bytes. Share to the intended apps and cancel the share sheet.
+- Turn on page images and check that the choice survives relaunch. Download one file and both group ZIPs. Check their names and bytes, and confirm the archives contain only their own group's files. Share to the intended apps and cancel the share sheet.
 - After **Ready offline**, close the app and reopen in airplane mode. Extract a locally stored PDF with multiple attachments. Check that the download icons are visible and the files and ZIP can be saved.
 - Check an update with a document open, then close all app windows and relaunch.
 

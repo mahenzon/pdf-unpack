@@ -1,14 +1,14 @@
 const HOME = self.registration.scope;
 const INDEX = new URL('./index.html', HOME).href;
 const PREFIX = `pdf-attachments-${HOME}-`;
-const CACHE = `${PREFIX}v1.5.9`;
+const CACHE = `${PREFIX}v1.6.0`;
 // tools/prepare-pdfjs.py fingerprints both modules, including the bundled compatibility code.
 const ENGINE_CACHE = `${PREFIX}pdfjs-f036527330c2df24`;
 const absolute = path => new URL(path, HOME).href;
 const ENGINE = ['./vendor/pdfjs/pdf.mjs', './vendor/pdfjs/pdf.worker.mjs'].map(absolute);
 const ASSETS = [
   './', './index.html', './style.css', './app.js', './install.js', './i18n.js', './extract.js', './zip.js', './manifest.webmanifest',
-  './compat.js', './icons/unpack.svg',
+  './compat.js', './images.js', './icons/unpack.svg',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
 ].map(absolute);
 

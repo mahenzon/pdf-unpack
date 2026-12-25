@@ -3,7 +3,7 @@
   "name": "PDF Unpack",
   "short_name": "PDF Unpack",
   "lang": "en",
-  "description": "Extract, save and share files embedded in PDFs on your device.",
+  "description": "Extract attachments and page images from PDFs on your device.",
   "categories": ["utilities", "productivity"],
   "start_url": "./",
   "scope": "./",

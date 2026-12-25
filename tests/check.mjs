@@ -16,6 +16,33 @@ export function fixture({ empty = false, broken = false, firstId = 'one', second
     '<< /Type /Annot /Subtype /FileAttachment /Rect [30 0 50 20] /FS 4 0 R >>',
     `<< /Length ${pageSize} >>\nstream\n${' '.repeat(pageSize)}\nendstream`,
   ];
+  return buildPDF(objects);
+}
+
+// The same RGB image appears three times across two pages. An attachment on
+// the second page has the name the first generated PNG would otherwise use.
+export function imageFixture({ attachment = true } = {}) {
+  const stream = (dict, data) => `<< ${dict} /Length ${data.length} >>\nstream\n${data}\nendstream`;
+  const image = '/Type /XObject /Subtype /Image';
+  const page = '/Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << /XObject << /Photo 7 0 R /Scan 8 0 R >> >>';
+  return buildPDF([
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>',
+    `<< ${page} /Contents 5 0 R >>`,
+    `<< ${page} /Contents 6 0 R ${attachment ? '/Annots [9 0 R 11 0 R]' : ''} >>`,
+    stream('', 'q 40 0 0 30 0 0 cm /Photo Do Q q 40 0 0 30 0 40 cm /Photo Do Q'),
+    stream('', 'q 20 0 0 10 0 0 cm /Photo Do Q q 30 0 0 20 0 30 cm /Scan Do Q\n' +
+      'q 10 0 0 10 0 70 cm BI /W 1 /H 1 /CS /RGB /BPC 8 ID \x00\xff\x00 EI Q'),
+    stream(`${image} /ColorSpace /DeviceRGB /Width 2 /Height 1 /BitsPerComponent 8`, '\xff\x00\x00\x00\x00\xff'),
+    stream(`${image} /ColorSpace /DeviceGray /Width 3 /Height 2 /BitsPerComponent 1`, '\xa0\x40'),
+    '<< /Type /Annot /Subtype /FileAttachment /Rect [40 40 50 50] /FS << /Type /Filespec /F (page-1-image-1.png) /EF << /F 10 0 R >> >> >>',
+    stream('/Type /EmbeddedFile', 'original'),
+    '<< /Type /Annot /Subtype /FileAttachment /Rect [60 60 70 70] /FS << /Type /Filespec /F (notes.txt) /EF << /F 12 0 R >> >> >>',
+    stream('/Type /EmbeddedFile', 'notes'),
+  ]);
+}
+
+function buildPDF(objects) {
   let pdf = '%PDF-1.7\n';
   const offsets = [0];
   for (const [i, object] of objects.entries()) {
@@ -38,7 +65,10 @@ export async function checkSelection() {
     ['en', 'ru-RU', 'en'], ['ru', 'en-US', 'ru'], ['invalid', 'ru', 'ru'],
   ]) assert(preferredLanguage(saved, browser) === expected, 'Language preference/fallback mismatch');
   const saved = localStorage.getItem(languageKey);
+  const imagePreference = 'pdf-unpack-include-images';
+  const savedImages = localStorage.getItem(imagePreference);
   localStorage.removeItem(languageKey);
+  localStorage.removeItem(imagePreference);
   const frame = document.createElement('iframe');
   frame.hidden = true;
   frame.src = '../?launch=example#local';
@@ -183,6 +213,36 @@ export async function checkSelection() {
     }
     doc.getElementById('clear').click();
     if (input.value || doc.getElementById('status').textContent) throw new Error('Clear must reset selection');
+    const option = doc.getElementById('include-images');
+    assert(!option.checked, 'Images must be opt-in');
+    selectFile(imageFixture({ attachment: false }));
+    await waitFor(() => !input.disabled, 'Default scan timed out');
+    assert(doc.getElementById('results').hidden, 'Pictures alone must not count as attachments');
+    option.click();
+    assert(input.disabled && option.disabled, 'Changing the option rescans the current PDF');
+    const imageArchive = doc.getElementById('image-archive');
+    await waitFor(() => !input.disabled && imageArchive.href, 'Image scan and ZIP timed out');
+    assert(doc.querySelectorAll('.thumbnail').length === 3 && doc.querySelector('.metadata').textContent.includes('2 × 1') &&
+      doc.getElementById('images-title').textContent === 'Page images (3)' && doc.getElementById('attachments').hidden,
+      'Image previews, dimensions and count without an empty attachment group');
+    doc.querySelector('.share').click();
+    assert(shared.files[0].name === 'page-1-image-1.png' && shared.files[0].type === 'image/png', 'Share the image as a PNG');
+    changeLanguage('ru');
+    assert(doc.getElementById('status').textContent.includes('(3)') && doc.getElementById('image-option').textContent.includes('страниц'),
+      'Translate image controls and results');
+    changeLanguage('en');
+    selectFile(imageFixture());
+    const attachmentArchive = doc.getElementById('archive');
+    await waitFor(() => !input.disabled && attachmentArchive.href && imageArchive.href, 'Separate group ZIPs timed out');
+    assert(doc.querySelectorAll('#attachments .download').length === 2 && doc.querySelectorAll('#images .download').length === 3 &&
+      attachmentArchive.download === 'test-attachments.zip' && imageArchive.download === 'test-images.zip',
+      'Each group gets its own files and ZIP name');
+    option.click();
+    await waitFor(() => !input.disabled, 'Restoring attachment-only results timed out');
+    assert(!doc.querySelector('.thumbnail') && !imageArchive.href && doc.querySelectorAll('.download').length === 2 &&
+      localStorage.getItem(imagePreference) === 'false', 'Remember opt-out and keep only attachments');
+    doc.getElementById('clear').click();
+    option.click();
     const drop = new DataTransfer();
     const droppedPDF = new File([fixture()], 'drop.pdf', { type: 'application/pdf' });
     drop.items.add(droppedPDF);
@@ -205,7 +265,7 @@ export async function checkSelection() {
     dropFiles();
     assert(input.disabled && !doc.getElementById('drop-error').textContent, 'Drop begins extraction');
     doc.getElementById('clear').click();
-    assert(!input.disabled && !doc.getElementById('intro').hidden, 'Cancel must restore the picker immediately');
+    assert(!input.disabled && option.checked && !doc.getElementById('intro').hidden, 'Cancel preserves the image preference');
     selectFile('');
     assert(doc.getElementById('status').textContent.includes('empty'), 'Empty file needs a specific error');
     selectFile('invalid');
@@ -256,17 +316,23 @@ export async function checkSelection() {
     assert(localStorage.getItem(languageKey) === 'ru', 'Remember explicit language');
     await new Promise(resolve => { frame.onload = resolve; frame.contentWindow.location.reload(); });
     assert(frame.contentDocument.documentElement.lang === 'ru' && frame.contentDocument.getElementById('language').value === 'ru', 'Restore language after reload');
+    assert(frame.contentDocument.getElementById('include-images').checked, 'Restore image opt-in after reload');
+    frame.contentDocument.getElementById('include-images').click();
+    await new Promise(resolve => { frame.onload = resolve; frame.contentWindow.location.reload(); });
+    assert(!frame.contentDocument.getElementById('include-images').checked, 'Restore image opt-out after reload');
     return 'OK: install actions, language, selection, drop, cancel, ZIP contents, file sharing, app link sharing, copy fallback and password retry';
   } finally {
     if (saved === null) localStorage.removeItem(languageKey);
     else localStorage.setItem(languageKey, saved);
+    if (savedImages === null) localStorage.removeItem(imagePreference);
+    else localStorage.setItem(imagePreference, savedImages);
     frame.remove();
   }
 }
 
 export async function run({ workerSrc } = {}) {
   const { extractPDF, extractAttachments, safeName } = await import('../extract.js');
-  const { getDocument, GlobalWorkerOptions } = await import('../vendor/pdfjs/pdf.mjs');
+  const { getDocument, GlobalWorkerOptions, ImageKind, OPS } = await import('../vendor/pdfjs/pdf.mjs');
   if (workerSrc) GlobalWorkerOptions.workerSrc = workerSrc;
   const log = [];
   const assert = (condition, text) => { if (!condition) throw new Error(text); };
@@ -316,6 +382,41 @@ export async function run({ workerSrc } = {}) {
   assert(await extractPDF(source, { signal: scan.signal }).then(() => false, error => error.name === 'AbortError'),
     'Cancellation during a file read must stop the scan');
   log.push('OK: on-demand PDF reads, file errors and cancellation');
+
+  const mixed = await extractPDF(new Blob([imageFixture()]), { includeImages: true });
+  assert(!mixed.incomplete && mixed.images.map(image => image.file.name).join() ===
+    'page-1-image-1 (2).png,page-2-image-1.png,page-2-image-2.png',
+    'Export each image reference once and reserve attachment names first');
+  assert(mixed.files.length === 2 && mixed.files[0].name === 'page-1-image-1.png' && await mixed.files[0].text() === 'original',
+    'Keep attached PNGs untouched');
+  const colors = { r: '255,0,0', b: '0,0,255', g: '0,255,0', w: '255,255,255', k: '0,0,0' };
+  const expectedPixels = ['rb', 'wkwkwk', 'g'];
+  for (const [i, { file, width, height }] of mixed.images.entries()) {
+    const img = new Image();
+    img.src = URL.createObjectURL(file);
+    await img.decode();
+    URL.revokeObjectURL(img.src);
+    assert(file.type === 'image/png' && img.naturalWidth === width && img.naturalHeight === height, 'Valid PNG dimensions');
+    const ctx = document.createElement('canvas').getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    const pixels = ctx.getImageData(0, 0, width, height).data;
+    assert(String(pixels) === Array.from(expectedPixels[i], color => colors[color] + ',255').join(), 'Incorrect image pixels: ' + file.name);
+  }
+  const missingImage = await extractAttachments({
+    numPages: 1, getAttachments: () => null,
+    getPage: () => ({
+      pageNumber: 1, cleanup() {},
+      getAnnotations: () => [{ file: { filename: 'ok.txt', content: new Uint8Array([42]) } }],
+      getOperatorList: () => ({
+        fnArray: [OPS.paintImageXObject, OPS.paintImageXObject], argsArray: [['bad'], ['g_ok']],
+      }),
+      objs: { get: (id, done) => done(null) },
+      commonObjs: { get: (id, done) => done({ width: 1, height: 1, kind: ImageKind.RGB_24BPP, data: new Uint8Array([1, 2, 3]) }) },
+    }),
+  }, undefined, true);
+  assert(missingImage.incomplete && missingImage.images.length === 1 && await missingImage.files[0].text() === '*',
+    'A failed image decode should warn and preserve readable images and attachments');
+  log.push('OK: RGB, packed monochrome and inline PNGs, repeated references and attachment name conflicts');
 
   const task = getDocument({ data: fixture() });
   try {

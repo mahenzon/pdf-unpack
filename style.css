@@ -26,7 +26,7 @@ body {
   margin: 0;
   padding: env(safe-area-inset-top) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
 }
-h1, h2, p, ul { margin: 0; }
+h1, h2, h3, p, ul { margin: 0; }
 svg {
   flex: none;
   width: 1.3em;
@@ -141,6 +141,19 @@ main { max-width: 680px; margin: auto; }
   box-shadow: 0 5px 14px #125cdd30, inset 0 1px 0 #ffffff26;
 }
 #file-hint { margin-top: 16px; font-size: .9375rem; color: var(--muted); text-align: center; }
+#image-option {
+  position: relative;
+  z-index: 2; /* Above the file input covering the drop area. */
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  margin-top: 10px;
+  font-size: .9375rem;
+  cursor: pointer;
+}
+#include-images { flex: none; width: 19px; height: 19px; accent-color: var(--button); margin: 0; cursor: pointer; }
+#selection #image-option { border-top: 1px solid var(--line); padding-top: 8px; margin-bottom: -8px; }
 #picker.dragging { border-color: var(--accent); background: var(--soft); }
 #drop-error, .share-error, #status.error { color: var(--error); }
 #drop-error { text-align: center; margin-top: 14px; }
@@ -157,6 +170,7 @@ main { max-width: 680px; margin: auto; }
   color: var(--accent);
 }
 .file-icon svg { width: 32px; height: 32px; }
+.thumbnail { flex: none; width: 48px; height: 48px; border-radius: 8px; object-fit: contain; background: var(--background); }
 .file-icon[data-type] {
   align-items: end;
   padding-bottom: 7px;
@@ -184,7 +198,7 @@ main { max-width: 680px; margin: auto; }
 .file-icon:is([data-type="CSV"], [data-type="XLS"], [data-type="XLSX"]) { color: var(--green); }
 .file-icon:is([data-type="PNG"], [data-type="JPG"], [data-type="JPEG"], [data-type="GIF"], [data-type="WEBP"], [data-type="HEIC"]) { color: var(--image); }
 .info { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.info :is(h1, h2) { font-size: 1rem; line-height: 1.35; font-weight: 650; }
+.info :is(h1, .filename) { font-size: 1rem; line-height: 1.35; font-weight: 650; }
 .info p { color: var(--muted); font-size: .875rem; margin-top: 3px; font-variant-numeric: tabular-nums; }
 progress { display: block; width: 100%; height: 8px; margin-top: 16px; accent-color: var(--accent); }
 .compact .summary {
@@ -195,10 +209,12 @@ progress { display: block; width: 100%; height: 8px; margin-top: 16px; accent-co
   gap: 8px;
   margin: 26px 2px 14px;
 }
-#status { font-size: 1.375rem; font-weight: 700; letter-spacing: -.035em; overflow-wrap: anywhere; }
+#status, .summary h2 { font-size: 1.375rem; font-weight: 700; letter-spacing: -.035em; overflow-wrap: anywhere; }
+#status { margin-top: 24px; }
+#status.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 #status.error { font-size: 1rem; font-weight: 500; letter-spacing: normal; }
-#archive { font-size: .9rem; padding-inline: 12px; }
-#archive:not([href]) { background: var(--soft); color: var(--muted); cursor: wait; }
+.archive { font-size: .9rem; padding-inline: 12px; }
+.archive:not([href]) { background: var(--soft); color: var(--muted); cursor: wait; }
 .compact #picker {
   margin: 14px auto 0;
   width: fit-content;
@@ -305,8 +321,8 @@ dialog .primary { flex: 1; }
   .illustration { width: min(238px, 95%); }
   #selection { padding: 14px 8px 14px 14px; }
   .compact .summary { margin: 20px 0 12px; }
-  #archive { font-size: .875rem; padding-inline: 10px; }
-  #status { font-size: 1.125rem; }
+  .archive { font-size: .875rem; padding-inline: 10px; }
+  #status, .summary h2 { font-size: 1.125rem; }
   .row { gap: 10px; }
   ul { padding: 0 14px; }
   .attachment:not(:only-child) { padding: 13px 0; }
@@ -357,7 +373,7 @@ dialog .primary { flex: 1; }
   .brand { font-size: 1rem; }
   .tools { gap: 4px; }
   #install { padding-inline: 6px; }
-  #archive svg { display: none; }
+  .archive svg { display: none; }
 }
 @media (display-mode: standalone) {
   #install { display: none; }

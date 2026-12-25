@@ -22,7 +22,7 @@ async function download(page, selector, filename) {
 
 for (const engine of [chromium, webkit]) {
   test(`${engine.name()} offline launch, extraction and cache recovery`, async t => {
-    const { fixture } = await import('./check.mjs');
+    const { fixture, imageFixture } = await import('./check.mjs');
     let online = true;
     let update = false;
     const engineRequests = [];
@@ -93,6 +93,20 @@ for (const engine of [chromium, webkit]) {
     const zip = await download(page, '#archive', 'sample.zip');
     assert.equal(zip.readUInt32LE(0), 0x04034b50);
     assert.equal(zip.readUInt16LE(zip.length - 12), 3);
+    await page.click('#clear');
+    await page.check('#include-images');
+    await page.setInputFiles('#pdf', { name: 'mixed.pdf', mimeType: 'application/pdf', buffer: Buffer.from(imageFixture()) });
+    await page.waitForSelector('#image-archive[href]');
+    const png = await download(page, '#images .attachment:first-child .download', 'page-1-image-1 (2).png');
+    assert.equal(png.toString('hex', 0, 8), '89504e470d0a1a0a');
+    assert.equal(png.readUInt32BE(16), 2);
+    assert.equal(png.readUInt32BE(20), 1);
+    const attachments = await download(page, '#archive', 'mixed-attachments.zip');
+    const images = await download(page, '#image-archive', 'mixed-images.zip');
+    assert.equal(attachments.readUInt16LE(attachments.length - 12), 2);
+    assert.equal(images.readUInt16LE(images.length - 12), 3);
+    assert.ok(attachments.includes('original') && !attachments.includes(png));
+    assert.ok(images.includes(png) && !images.includes('original'));
     assert.deepEqual(await cachedFiles(), installed);
 
     // A surviving registration alone must never trigger "Ready offline".

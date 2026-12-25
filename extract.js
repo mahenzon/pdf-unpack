@@ -4,7 +4,7 @@ import { getDocument, GlobalWorkerOptions, PasswordResponses, PDFDataRangeTransp
 GlobalWorkerOptions.workerSrc = new URL('./vendor/pdfjs/pdf.worker.mjs', import.meta.url).href;
 export { PasswordResponses };
 
-export async function extractPDF(file, { signal, onPassword, onProgress } = {}) {
+export async function extractPDF(file, { signal, onPassword, onProgress, includeImages = false } = {}) {
   const range = new PDFDataRangeTransport(file.size, null);
   const rangeChunkSize = 64 * 1024;
   let previousEnd, consecutive = 0, readSize = rangeChunkSize;
@@ -43,7 +43,7 @@ export async function extractPDF(file, { signal, onPassword, onProgress } = {}) 
   try {
     if (signal?.aborted) cancel();
     const pdf = await Promise.race([task.promise, stopped]);
-    return await Promise.race([extractAttachments(pdf, onProgress), stopped]);
+    return await Promise.race([extractAttachments(pdf, onProgress, includeImages), stopped]);
   } finally {
     signal?.removeEventListener('abort', cancel);
     await task.destroy().catch(() => {});
@@ -86,15 +86,18 @@ async function sameBytes(file, bytes) {
   return true;
 }
 
-export async function extractAttachments(pdf, onProgress = () => {}) {
+export async function extractAttachments(pdf, onProgress = () => {}, includeImages = false) {
   const files = [];
+  const pendingImages = [];
+  const imageRefs = new Set();
   const candidates = new Map();
   const usedNames = new Set();
   const ids = new Set();
   let incomplete = false;
 
-  // A bad reference or page shouldn't discard unrelated readable files.
+  // A bad reference, image or page shouldn't discard unrelated readable files.
   async function read(operation) {
+    if (pdf.loadingTask?.destroyed) throw new DOMException('Cancelled', 'AbortError');
     try {
       return await operation();
     } catch (error) {
@@ -125,6 +128,18 @@ export async function extractAttachments(pdf, onProgress = () => {}) {
     files.push(file);
   }
 
+  const imageTools = includeImages && await read(() => import('./images.js'));
+  async function addImages(page) {
+    let index = 0;
+    for await (const image of imageTools.pageImages(page)) {
+      if (image?.ref && imageRefs.has(image.ref)) continue;
+      const png = await read(() => imageTools.encodeImage(image));
+      if (!png) continue;
+      if (image.ref) imageRefs.add(image.ref);
+      pendingImages.push({ ...png, name: `page-${page.pageNumber}-image-${++index}.png` });
+    }
+  }
+
   const catalog = await read(() => pdf.getAttachments());
   for (const [id, attachment] of catalog || []) await add(id, attachment);
   // Scan sequentially and release each page without rendering it.
@@ -136,11 +151,17 @@ export async function extractAttachments(pdf, onProgress = () => {}) {
         for (const annotation of annotations || []) {
           if (annotation.file) await add(annotation.fileId, annotation.file);
         }
+        if (imageTools) await read(() => addImages(page));
       } finally {
         page.cleanup();
       }
     }
     onProgress(number, pdf.numPages);
   }
-  return { files, incomplete };
+  // Give original attachment names priority, even for annotations on later pages.
+  const images = pendingImages.map(({ blob, name, ...metadata }) => {
+    const file = new File([blob], uniqueName(name, usedNames), { type: blob.type });
+    return { file, ...metadata };
+  });
+  return { files, images, incomplete };
 }
