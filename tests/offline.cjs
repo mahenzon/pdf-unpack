@@ -20,6 +20,32 @@ async function download(page, selector, filename) {
   return fs.readFile(await file.path());
 }
 
+async function checkMobileHome(page) {
+  const original = page.viewportSize();
+  // The installed app can have a 912px layout with only the first 856px visible.
+  const screens = [[412, 912, 56], [412, 856], [390, 664], [320, 520], [568, 320], [480, 270]];
+  for (const language of ['ru', 'en']) {
+    await page.selectOption('#language', language, { force: true });
+    for (const [width, height, obscured = 0] of screens) {
+      await page.setViewportSize({ width, height });
+      // Measure before any tap or focus can scroll a control into view.
+      const { scroll, gap, buttonHeight } = await page.evaluate(() => {
+        const root = document.scrollingElement;
+        const button = document.querySelector('#choose').getBoundingClientRect();
+        return {
+          scroll: root.scrollHeight - root.clientHeight,
+          gap: visualViewport.height - button.bottom,
+          buttonHeight: button.height,
+        };
+      });
+      const size = `${language} ${width}×${height}`;
+      assert.equal(scroll, 0, `Home should fit without scrolling at ${size}`);
+      assert.ok(buttonHeight >= 44 && gap >= obscured, `Show the entire Choose PDF button at ${size}`);
+    }
+  }
+  await page.setViewportSize(original);
+}
+
 for (const engine of [chromium, webkit]) {
   test(`${engine.name()} offline launch, extraction and cache recovery`, async t => {
     const { fixture, imageFixture } = await import('./check.mjs');
@@ -65,6 +91,7 @@ for (const engine of [chromium, webkit]) {
     let page = await launch();
     await page.goto(home);
     await page.waitForSelector(ready);
+    await checkMobileHome(page);
     const install = page.getByRole('button', { name: 'Install app' });
     assert.ok(await install.locator('svg').isVisible(), 'The install icon must be visible without opening the menu');
     const icon = await install.boundingBox();
@@ -103,6 +130,7 @@ for (const engine of [chromium, webkit]) {
     await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
     await page.goto(home + '?launch=offline#local');
     await page.waitForSelector(ready);
+    await checkMobileHome(page);
     assert.ok(!await page.isVisible('#install') && await page.isVisible('#more'), 'Hide Install app on standalone launch');
     let openings = 0;
     page.on('filechooser', () => openings++);
