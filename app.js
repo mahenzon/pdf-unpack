@@ -9,12 +9,51 @@ const $ = id => document.getElementById(id);
 const input = $('pdf'), clear = $('clear'), status = $('status');
 const dialog = $('password-dialog'), password = $('password');
 const progress = $('progress'), picker = $('picker');
+const choose = $('choose');
 const results = $('results');
 const includeImages = $('include-images');
 const imagePreference = 'pdf-unpack-include-images';
 let selectedFile, controller;
 
 try { includeImages.checked = localStorage.getItem(imagePreference) === 'true'; } catch { /* Storage may be unavailable. */ }
+
+const mobile = matchMedia('(max-width: 640px), (pointer: coarse) and (hover: none)');
+const options = $('options-dialog');
+const language = document.querySelector('.language');
+const footer = document.querySelector('footer');
+
+function placeImageOption() {
+  if (mobile.matches) choose.before($('image-option'));
+  else picker.append($('image-option'));
+}
+
+// Keep one set of controls and their state across rotation and window resizing.
+function layout() {
+  $('more').hidden = !mobile.matches;
+  if (mobile.matches) {
+    $('brand-name').append($('availability'));
+    options.append(language, footer);
+    choose.removeAttribute('aria-describedby');
+  } else {
+    if (options.open) options.close();
+    $('install').before(language);
+    footer.prepend($('availability'));
+    $('workspace').after(footer);
+    choose.setAttribute('aria-describedby', 'file-hint');
+  }
+  if (!selectedFile) placeImageOption();
+}
+
+layout();
+mobile.addEventListener('change', layout);
+$('more').addEventListener('click', () => options.showModal());
+for (const sheet of [options, $('install-dialog')]) {
+  sheet.addEventListener('click', event => {
+    if (event.target !== sheet) return;
+    const { left, right, top, bottom } = sheet.getBoundingClientRect();
+    if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) sheet.close();
+  });
+}
 
 function message(key, error = false, params = {}) {
   localize(status, key, params);
@@ -40,6 +79,7 @@ function clearResults() {
 
 function setBusy(value) {
   input.disabled = value;
+  choose.disabled = value;
   includeImages.disabled = value;
   picker.hidden = value;
   progress.hidden = !value;
@@ -51,7 +91,7 @@ function reset() {
   if (dialog.open) dialog.close('cancel');
   password.value = '';
   selectedFile = null;
-  picker.append($('image-option'));
+  placeImageOption();
   $('workspace').classList.remove('compact');
   $('intro').hidden = false;
   $('selection').hidden = true;
@@ -60,7 +100,7 @@ function reset() {
   localize($('pick-label'), 'choosePDF');
   message('blank');
   setBusy(false);
-  input.focus();
+  choose.focus();
 }
 
 const shareApp = $('share-app');
@@ -194,7 +234,7 @@ async function extract(file) {
   $('file-name').textContent = file.name;
   localize($('file-size'), 'size', { bytes: file.size });
   localize($('pick-label'), 'another');
-  if (input.matches(':focus-visible') || includeImages.matches(':focus-visible')) clear.focus();
+  if (choose.matches(':focus-visible') || includeImages.matches(':focus-visible')) clear.focus();
   progress.before($('image-option'));
   setBusy(true);
   progress.removeAttribute('value');
@@ -248,7 +288,27 @@ async function extract(file) {
   }
 }
 
+// Mobile browsers can move a click onto a nearby control. Use the original
+// touch point for these two actions, leaving keyboard and label clicks intact.
+const imageLabel = includeImages.labels[0];
+let touchStart;
+document.addEventListener('pointerdown', event => {
+  touchStart = event.pointerType === 'touch' ? document.elementFromPoint(event.clientX, event.clientY) : null;
+});
+
+function tapped(event, ...targets) {
+  return !event.detail || !touchStart || targets.some(target => target.contains(touchStart));
+}
+
 clear.addEventListener('click', reset);
+choose.addEventListener('click', event => {
+  if (tapped(event, choose)) input.click();
+});
+for (const control of [includeImages, imageLabel]) {
+  control.addEventListener('click', event => {
+    if (!tapped(event, includeImages, imageLabel)) event.preventDefault();
+  });
+}
 includeImages.addEventListener('change', () => {
   try { localStorage.setItem(imagePreference, String(includeImages.checked)); } catch { /* Keep the choice for this visit. */ }
   if (selectedFile && !input.disabled) void extract(selectedFile);
@@ -259,7 +319,7 @@ input.addEventListener('change', () => {
   input.value = '';
   if (file && !input.disabled) void extract(file);
 });
-input.disabled = false;
+setBusy(false);
 
 window.addEventListener('dragover', event => {
   if (!event.dataTransfer.types.includes('Files')) return;

@@ -9,7 +9,7 @@ export function initInstall() {
   if (/Android/i.test(navigator.userAgent)) {
     document.getElementById('platforms').prepend(document.getElementById('android'));
   }
-  if (window.isSecureContext && !navigator.standalone && !standalone.matches) {
+  if (!navigator.standalone && !standalone.matches) {
     button.hidden = false;
     window.addEventListener('beforeinstallprompt', event => {
       event.preventDefault();

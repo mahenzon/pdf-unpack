@@ -5,7 +5,7 @@ Save attachments and pictures from a PDF. Your PDF and password stay on your dev
 **[Open PDF Unpack](https://mahenzon.github.io/pdf-unpack/)**
 
 <p>
-  <img src="docs/screenshot.png" width="320" alt="Choose PDF with the optional Include page images checkbox">
+  <img src="docs/screenshot.png" width="320" alt="Choose PDF with the optional Include page images switch">
   <img src="docs/results.png" width="320" alt="Attachments and page images with separate ZIP downloads">
 </p>
 
@@ -21,7 +21,7 @@ Try the [sample PDF](output/pdf/late-sail-mixed.pdf). It has two attachments and
 
 ## Use it offline
 
-Tap **Install app** or use your browser menu.
+On mobile, tap the phone icon just left of **…**. You can also use your browser menu.
 
 - **iPhone or iPad** — In Safari, tap **Share → Add to Home Screen → Add**.
 - **Android** — In Chrome, tap **⋮ → Add to Home screen → Install**.

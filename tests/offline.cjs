@@ -65,6 +65,22 @@ for (const engine of [chromium, webkit]) {
     let page = await launch();
     await page.goto(home);
     await page.waitForSelector(ready);
+    const install = page.getByRole('button', { name: 'Install app' });
+    assert.ok(await install.locator('svg').isVisible(), 'The install icon must be visible without opening the menu');
+    const icon = await install.boundingBox();
+    const more = await page.locator('#more').boundingBox();
+    assert.ok(icon && more && icon.x + icon.width <= more.x && icon.y === more.y,
+      'Show Install app to the left of More options in the mobile browser');
+    await page.tap('#more');
+    const options = page.locator('#options-dialog');
+    for (const selector of ['#language', 'summary', '#share-app']) {
+      assert.ok(await options.locator(selector).isVisible(), `Show ${selector} in More options`);
+    }
+    assert.equal(await options.locator('#install').count(), 0, 'Keep installation in the header only');
+    await options.getByRole('button', { name: 'Close' }).tap();
+    assert.ok(!await options.isVisible());
+    await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
+    assert.ok(!await page.isVisible('#install') && await page.isVisible('#more'));
     const cacheNames = await page.evaluate(() => caches.keys());
     assert.equal(cacheNames.length, 2);
     assert.ok(cacheNames.every(name => name.includes(home)));
@@ -84,17 +100,49 @@ for (const engine of [chromium, webkit]) {
 
     online = false;
     page = await launch();
+    await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
     await page.goto(home + '?launch=offline#local');
     await page.waitForSelector(ready);
-    await page.setInputFiles('#pdf', { name: 'sample.pdf', mimeType: 'application/pdf', buffer: Buffer.from(fixture()) });
+    assert.ok(!await page.isVisible('#install') && await page.isVisible('#more'), 'Hide Install app on standalone launch');
+    let openings = 0;
+    page.on('filechooser', () => openings++);
+    const choose = page.getByRole('button', { name: 'Choose PDF', exact: true });
+    const option = page.getByRole('checkbox', { name: 'Include page images', exact: true });
+    const optionText = page.getByText('Include page images', { exact: true });
+    await page.tap('.illustration');
+    await page.tap('#intro h1');
+    for (const control of [choose, option]) {
+      const { x, y, width, height } = await control.boundingBox();
+      const cx = x + width / 2, cy = y + height / 2;
+      for (const [left, top] of [[x - 2, cy], [x + width + 2, cy], [cx, y - 2], [cx, y + height + 2]]) {
+        await page.touchscreen.tap(left, top);
+        assert.ok(!await option.isChecked(), 'Tapping outside the controls must not toggle images');
+        assert.equal(openings, 0, 'Tapping outside the controls must not open the file chooser');
+      }
+    }
+    await option.tap();
+    assert.ok(await option.isChecked());
+    await optionText.tap();
+    assert.ok(!await option.isChecked());
+    assert.equal(openings, 0, 'The image option must not open the file chooser');
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), choose.tap()]);
+    assert.equal(openings, 1);
+    await chooser.setFiles({ name: 'sample.pdf', mimeType: 'application/pdf', buffer: Buffer.from(fixture()) });
     await page.waitForSelector('#archive[href]');
     const binary = await download(page, '.attachment:nth-child(3) .download', 'данные.bin');
     assert.deepEqual(binary, Buffer.from([0, 255, 1, 128, 10]));
     const zip = await download(page, '#archive', 'sample.zip');
     assert.equal(zip.readUInt32LE(0), 0x04034b50);
     assert.equal(zip.readUInt16LE(zip.length - 12), 3);
+    await optionText.tap();
+    await page.waitForSelector('#archive[href]');
+    assert.ok(await option.isChecked());
+    await option.tap();
+    await page.waitForSelector('#archive[href]');
+    assert.ok(!await option.isChecked());
+    assert.equal(openings, 1, 'Rescanning must not open the file chooser');
     await page.click('#clear');
-    await page.check('#include-images');
+    await option.tap();
     await page.setInputFiles('#pdf', { name: 'mixed.pdf', mimeType: 'application/pdf', buffer: Buffer.from(imageFixture()) });
     await page.waitForSelector('#image-archive[href]');
     const png = await download(page, '#images .attachment:first-child .download', 'page-1-image-1 (2).png');
